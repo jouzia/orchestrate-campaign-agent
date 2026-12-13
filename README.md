@@ -20,6 +20,6 @@ For a dataset-backed run, obtain the upstream challenge dataset and place its `d
 - `tests/` — focused unit tests
 - `.github/workflows/validate.yml` — Python 3.10–3.12 CI
 
-See `ARCHITECTURE.md` and `VALIDATION.md` for design and validation scope. The historical 500/500 full-dataset result belongs to the earlier development implementation and is not claimed as a test result for this repository's current commit.
+See `ARCHITECTURE.md` and `VALIDATION.md` for design, validation scope, and known limitations. The current public implementation is a cleaned baseline and does not yet reproduce every specialized decision path from the full development version. The historical 500/500 full-dataset result belongs to that earlier implementation and is not claimed as a test result for this repository's current commit.
 
 The MIT license applies only to original solution code. Upstream challenge datasets, specifications, media, and trademarks remain subject to their own terms.
