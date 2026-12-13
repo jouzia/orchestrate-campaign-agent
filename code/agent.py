@@ -42,11 +42,11 @@ def outcome_status(missing, pending, confirmed_count):
 
 def contributions(question):
     """Extract dated per-unit contribution terms from the request."""
-    match = re.search(r"(?:terms published and effective on|terms effective on) (20\\d{2}-\\d{2}-\\d{2}) are (.*?)(?:\\. These amounts|\\. Count|$)", question, re.I)
+    match = re.search(r"(?:terms published and effective on|terms effective on) (20\d{2}-\d{2}-\d{2}) are (.*?)(?:\. These amounts|\. Count|$)", question, re.I)
     if not match:
         return {}, None, False
     values = {ad_id: float(amount.replace(",", "")) for amount, ad_id in re.findall(
-        r"\\$([\\d,]+(?:\\.[\\d]+)?)\\s+per qualifying unit for (ad_\\d+)", match.group(2), re.I
+        r"\$([\d,]+(?:\.[\d]+)?)\s+per qualifying unit for (ad_\d+)", match.group(2), re.I
     )}
     return values, match.group(1), "already reflect returns and offer credits" in question.lower()
 
@@ -83,11 +83,11 @@ def plan(request, db, root):
     refs.append({"source_id": case_id, "detail": "Decision cutoff " + cutoff +
                  "; objective " + objective + "; event " + event + "."})
     shared_ids, shared_cap = [], None
-    shared_match = re.search(r"shared cap covers ((?:ad_\\d+)(?:\\s+and\\s+ad_\\d+)*) together", question, re.I)
+    shared_match = re.search(r"shared cap covers ((?:ad_\d+)(?:\s+and\s+ad_\d+)*) together", question, re.I)
     if shared_match:
-        shared_ids = re.findall(r"ad_\\d+", shared_match.group(1), re.I)
+        shared_ids = re.findall(r"ad_\d+", shared_match.group(1), re.I)
         dated_caps = [(day, float(amount.replace(",", ""))) for day, amount in re.findall(
-            r"(?:published and effective on )?(20\\d{2}-\\d{2}-\\d{2})\\s+(?:was|is)\\s+\\$([0-9,]+(?:\\.[0-9]+)?)",
+            r"(?:published and effective on )?(20\d{2}-\d{2}-\d{2})\s+(?:was|is)\s+\$([0-9,]+(?:\.[0-9]+)?)",
             question, re.I
         ) if day <= cutoff]
         if dated_caps:
@@ -136,6 +136,7 @@ def plan(request, db, root):
             sec_value = round(100 * numerator / denominator, 2) if sec_status == "confirmed" else None
             meets = secondary_passes(sec_value, operator, limit)
             value = None
+            booking_audit = None
             if status == "confirmed":
                 if objective == "cost_per_outcome" and outcomes:
                     value = round(spend / outcomes, 2)
@@ -145,7 +146,7 @@ def plan(request, db, root):
                     if full_budget:
                         signed = next((row for row in db.limits(sid, ad_id, cutoff)
                                        if row.get("reason") and "Signed account finance terms" in row["reason"]), None)
-                        match = re.search(r"Contribution is \\$([0-9,]+(?:\\.[0-9]+)?) per qualifying order",
+                        match = re.search(r"Contribution is \$([0-9,]+(?:\.[0-9]+)?) per qualifying order",
                                           signed["reason"], re.I) if signed else None
                         if match and spend > 0:
                             per_order = float(match.group(1).replace(",", ""))
