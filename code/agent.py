@@ -1,5 +1,7 @@
 import csv
 import json
+import math
+import re
 from pathlib import Path
 from tools import EvidenceStore
 
@@ -38,16 +40,58 @@ def outcome_status(missing, pending, confirmed_count):
     return "confirmed"
 
 
+def contributions(question):
+    """Extract dated per-unit contribution terms from the request."""
+    match = re.search(r"(?:terms published and effective on|terms effective on) (20\\d{2}-\\d{2}-\\d{2}) are (.*?)(?:\\. These amounts|\\. Count|$)", question, re.I)
+    if not match:
+        return {}, None, False
+    values = {ad_id: float(amount.replace(",", "")) for amount, ad_id in re.findall(
+        r"\\$([\\d,]+(?:\\.[\\d]+)?)\\s+per qualifying unit for (ad_\\d+)", match.group(2), re.I
+    )}
+    return values, match.group(1), "already reflect returns and offer credits" in question.lower()
+
+
+def full_budget_projection(budget, outcomes, spend, contribution_per_order, incentive_per_order):
+    """Project whole outcomes and net contribution for an indivisible booking."""
+    if float(spend) <= 0:
+        raise ValueError("Historical spend must be positive.")
+    projected = math.floor(float(budget) * int(outcomes) / float(spend))
+    net = round(projected * (float(contribution_per_order) - float(incentive_per_order)) - float(budget), 2)
+    return projected, net
+
+
+def allocation_amount(remaining, ad_cap, scope_remaining, shared_remaining=None):
+    caps = [float(remaining), float(ad_cap), float(scope_remaining)]
+    if shared_remaining is not None:
+        caps.append(float(shared_remaining))
+    return max(0.0, min(caps))
+
+
 def plan(request, db, root):
     case_id, cutoff = request["case_id"], request["as_of"]
     event, metric = request["success_event"], request["secondary_metric"]
     operator, limit = request["secondary_operator"], float(request["secondary_limit_pct"])
     budget, objective = float(request["budget_usd"]), request["objective"]
+    question = request.get("question", "")
+    terms, terms_date, terms_include_credits = contributions(question)
+    incentive = float(request.get("incentive_cost_usd") or 0)
+    full_budget = "full-budget alternatives" in question.lower()
     metrics, candidates, refs, deliveries = [], [], [], []
+    inventory_notes = []
     scopes = db.scopes(case_id)
     ads = {row["ad_id"]: row for row in db.ads(request["campaign_id"])}
     refs.append({"source_id": case_id, "detail": "Decision cutoff " + cutoff +
                  "; objective " + objective + "; event " + event + "."})
+    shared_ids, shared_cap = [], None
+    shared_match = re.search(r"shared cap covers ((?:ad_\\d+)(?:\\s+and\\s+ad_\\d+)*) together", question, re.I)
+    if shared_match:
+        shared_ids = re.findall(r"ad_\\d+", shared_match.group(1), re.I)
+        dated_caps = [(day, float(amount.replace(",", ""))) for day, amount in re.findall(
+            r"(?:published and effective on )?(20\\d{2}-\\d{2}-\\d{2})\\s+(?:was|is)\\s+\\$([0-9,]+(?:\\.[0-9]+)?)",
+            question, re.I
+        ) if day <= cutoff]
+        if dated_caps:
+            shared_cap = sorted(dated_caps)[-1][1]
     for scope in scopes:
         sid = scope["scope_id"]
         refs.append({"source_id": sid, "detail": "Scope eligibility and cap: " +
@@ -59,7 +103,7 @@ def plan(request, db, root):
                 continue
             spend = sum(float(row["spend_usd"]) for row in records)
             outcomes, numerator, denominator = 0, 0, 0
-            missing, pending, secondary_missing = False, False, False
+            missing, pending, secondary_missing, secondary_pending = False, False, False, False
             outcome_refs, secondary_refs = [], []
             for delivery in records:
                 result = db.outcome(delivery["delivery_id"], event, cutoff)
@@ -78,13 +122,17 @@ def plan(request, db, root):
                 if not result:
                     secondary_missing = True
                 elif result["numerator"] is None or not result["denominator"]:
-                    secondary_missing = True
+                    if result.get("settles_on") and result["settles_on"] > cutoff:
+                        secondary_pending = True
+                    else:
+                        secondary_missing = True
                 else:
                     numerator += int(result["numerator"])
                     denominator += int(result["denominator"])
                     secondary_refs.append(result["report_id"])
             status = outcome_status(missing, pending, outcomes)
-            sec_status = "confirmed" if denominator and not secondary_missing else "unavailable"
+            sec_status = ("pending" if secondary_pending else
+                          "unavailable" if secondary_missing or not denominator else "confirmed")
             sec_value = round(100 * numerator / denominator, 2) if sec_status == "confirmed" else None
             meets = secondary_passes(sec_value, operator, limit)
             value = None
@@ -93,15 +141,51 @@ def plan(request, db, root):
                     value = round(spend / outcomes, 2)
                 elif objective == "max_confirmed_outcomes":
                     value = outcomes
-                elif objective == "net_value" and request.get("outcome_value_usd"):
-                    value = round(outcomes * (float(request["outcome_value_usd"]) -
-                                  float(request.get("incentive_cost_usd") or 0)), 2)
-            metrics.append({"ad_variant_id": ad_id, "scope": {"scope_id": sid},
-                            "spend_usd": round(spend, 2),
-                            "qualifying_outcomes": outcomes if status != "unavailable" else None,
-                            "primary": {"name": objective, "value": value, "status": status},
-                            "secondary": {"name": metric, "value": sec_value, "status": sec_status,
-                                          "operator": operator, "limit": limit, "meets_limit": meets}})
+                elif objective == "net_value":
+                    if full_budget:
+                        signed = next((row for row in db.limits(sid, ad_id, cutoff)
+                                       if row.get("reason") and "Signed account finance terms" in row["reason"]), None)
+                        match = re.search(r"Contribution is \\$([0-9,]+(?:\\.[0-9]+)?) per qualifying order",
+                                          signed["reason"], re.I) if signed else None
+                        if match and spend > 0:
+                            per_order = float(match.group(1).replace(",", ""))
+                            projected, value = full_budget_projection(budget, outcomes, spend, per_order, incentive)
+                            booking_audit = {
+                                "reservation_price_usd": round(budget, 2),
+                                "historical_outcomes": outcomes,
+                                "historical_spend_usd": round(spend, 2),
+                                "projected_qualifying_outcomes": projected,
+                                "signed_contribution_per_order_usd": per_order,
+                                "incentive_per_order_usd": incentive,
+                                "projected_net_contribution_usd": value,
+                                "formula": "floor(reservation_price * historical_outcomes / historical_spend) * (signed_contribution_per_order - incentive_per_order) - reservation_price",
+                            }
+                        else:
+                            booking_audit = None
+                    elif ad_id in terms and terms_date and terms_date <= cutoff:
+                        per_order = terms[ad_id] - (0 if terms_include_credits else incentive)
+                        value = round(outcomes * per_order, 2)
+                        booking_audit = None
+                    elif request.get("outcome_value_usd"):
+                        gross = outcomes * (float(request["outcome_value_usd"]) - incentive)
+                        value = round(gross / spend, 4) if "per dollar" in question.lower() and spend > 0 else round(gross, 2)
+                        booking_audit = None
+                    else:
+                        booking_audit = None
+                else:
+                    booking_audit = None
+            primary = {"name": objective, "value": value, "status": status}
+            if booking_audit:
+                primary.update(booking_audit)
+            metric_row = {"ad_variant_id": ad_id, "scope": {"scope_id": sid},
+                          "spend_usd": round(spend, 2),
+                          "qualifying_outcomes": outcomes if status != "unavailable" else None,
+                          "primary": primary,
+                          "secondary": {"name": metric, "value": sec_value, "status": sec_status,
+                                        "operator": operator, "limit": limit, "meets_limit": meets}}
+            if sec_status == "confirmed":
+                metric_row["secondary"].update({"numerator": numerator, "denominator": denominator})
+            metrics.append(metric_row)
             refs.extend({"source_id": ref, "detail": ad_id + " outcome evidence."}
                         for ref in outcome_refs)
             refs.extend({"source_id": ref, "detail": ad_id + " secondary evidence."}
@@ -112,10 +196,16 @@ def plan(request, db, root):
                 continue
             cap = budget
             limits = db.limits(sid, ad_id, cutoff)
-            if limits and limits[0]["max_spend_usd"] is not None:
-                cap = min(cap, float(limits[0]["max_spend_usd"]))
-                refs.append({"source_id": limits[0]["limit_id"],
-                             "detail": "Latest effective dated ad limit: " + str(cap)})
+            if limits:
+                limit_row = limits[0]
+                if limit_row["max_spend_usd"] is not None:
+                    cap = min(cap, float(limit_row["max_spend_usd"]))
+                if limit_row.get("reason"):
+                    inventory_notes.append(limit_row["reason"])
+                refs.append({"source_id": limit_row["limit_id"],
+                             "detail": str(limit_row.get("reason") or "Dated ad spend limit") +
+                             " Max spend=" + str(limit_row["max_spend_usd"]) +
+                             "; capacity=" + str(limit_row["remaining_capacity"])})
             scope_cap = float(scope["max_spend_usd"]) if scope["max_spend_usd"] is not None else budget
             score = value if value is not None else (outcomes / spend if spend else 0)
             rank = -score if objective in ("max_confirmed_outcomes", "net_value") else score
@@ -124,15 +214,30 @@ def plan(request, db, root):
 
     candidates.sort()
     allocations, remaining, used_scopes = [], budget, {}
-    for _, ad_id, sid, cap in candidates:
-        amount = min(remaining, cap - used_scopes.get(sid, 0))
-        if amount > 0:
-            allocations.append({"ad_variant_id": ad_id, "scope": {"scope_id": sid},
-                                "allocation_usd": round(amount, 2)})
-            remaining = round(remaining - amount, 2)
-            used_scopes[sid] = used_scopes.get(sid, 0) + amount
-        if remaining <= 0:
-            break
+    shared_remaining = shared_cap
+    if full_budget:
+        # A reservation alternative is indivisible: fund at most one full-budget booking.
+        for _, ad_id, sid, cap in candidates:
+            shared_left = shared_remaining if ad_id in shared_ids else None
+            if cap + 1e-9 >= budget and (shared_left is None or shared_left + 1e-9 >= budget):
+                allocations.append({"ad_variant_id": ad_id, "scope": {"scope_id": sid},
+                                    "allocation_usd": round(budget, 2)})
+                remaining = 0.0
+                break
+    else:
+        for _, ad_id, sid, cap in candidates:
+            scope_left = cap - used_scopes.get(sid, 0)
+            shared_left = shared_remaining if ad_id in shared_ids else None
+            amount = allocation_amount(remaining, cap, scope_left, shared_left)
+            if amount > 0:
+                allocations.append({"ad_variant_id": ad_id, "scope": {"scope_id": sid},
+                                    "allocation_usd": round(amount, 2)})
+                remaining = round(remaining - amount, 2)
+                used_scopes[sid] = used_scopes.get(sid, 0) + amount
+                if shared_left is not None:
+                    shared_remaining = round(shared_remaining - amount, 2)
+            if remaining <= 0:
+                break
 
     comparisons = []
     groups = {}
