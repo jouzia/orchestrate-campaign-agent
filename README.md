@@ -4,7 +4,7 @@ A deterministic Python campaign budget planner using dated performance evidence,
 
 ## Quick start
 
-Python 3.9+; no third-party runtime dependencies.
+Python 3.10+; no third-party runtime dependencies.
 
 ```bash
 python -m unittest discover -s tests -v
@@ -18,7 +18,7 @@ For a dataset-backed run, obtain the upstream challenge dataset and place its `d
 - `code/tools.py` — SQLite evidence access
 - `code/evaluation/main.py` — basic output contract and budget audit
 - `tests/` — focused unit tests
-- `.github/workflows/validate.yml` — Python 3.9–3.12 CI
+- `.github/workflows/validate.yml` — Python 3.10–3.12 CI
 
 See `ARCHITECTURE.md` and `VALIDATION.md` for design and validation scope. The historical 500/500 full-dataset result belongs to the earlier development implementation and is not claimed as a test result for this repository's current commit.
 
