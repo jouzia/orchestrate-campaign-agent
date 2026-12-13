@@ -12,6 +12,32 @@ def js(value):
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
 
 
+def secondary_passes(value, operator, limit):
+    """Return whether a measured secondary metric passes its requested threshold."""
+    operations = {
+        "<=": lambda left, right: left <= right,
+        ">=": lambda left, right: left >= right,
+        "<": lambda left, right: left < right,
+        ">": lambda left, right: left > right,
+    }
+    if operator not in operations:
+        raise ValueError("Unsupported secondary operator: " + str(operator))
+    if value is None:
+        return None
+    return operations[operator](float(value), float(limit))
+
+
+def outcome_status(missing, pending, confirmed_count):
+    """Classify evidence without converting pending or missing results to zero."""
+    if pending:
+        return "pending"
+    if missing and confirmed_count:
+        return "partial_window"
+    if missing:
+        return "unavailable"
+    return "confirmed"
+
+
 def plan(request, db, root):
     case_id, cutoff = request["case_id"], request["as_of"]
     event, metric = request["success_event"], request["secondary_metric"]
@@ -57,15 +83,10 @@ def plan(request, db, root):
                     numerator += int(result["numerator"])
                     denominator += int(result["denominator"])
                     secondary_refs.append(result["report_id"])
-            status = "pending" if pending else ("partial_window" if missing and outcomes else
-                     "unavailable" if missing else "confirmed")
+            status = outcome_status(missing, pending, outcomes)
             sec_status = "confirmed" if denominator and not secondary_missing else "unavailable"
             sec_value = round(100 * numerator / denominator, 2) if sec_status == "confirmed" else None
-            meets = None
-            if sec_value is not None:
-                meets = (sec_value <= limit if operator == "<=" else
-                         sec_value >= limit if operator == ">=" else
-                         sec_value < limit if operator == "<" else sec_value > limit)
+            meets = secondary_passes(sec_value, operator, limit)
             value = None
             if status == "confirmed":
                 if objective == "cost_per_outcome" and outcomes:
