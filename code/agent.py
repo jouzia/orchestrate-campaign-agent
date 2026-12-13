@@ -247,11 +247,37 @@ def plan(request, db, root):
         groups.setdefault(row["comparison_id"], {}).setdefault(row["arm_id"], []).append(row)
     for test_id, arms in groups.items():
         if len(arms) > 1:
+            findings, varied, held_fixed = [], [], []
+            for arm_id, arm_rows in arms.items():
+                arm_spend = arm_outcomes = arm_num = arm_den = 0
+                arm_pending = False
+                for test_row in arm_rows:
+                    delivery = delivery_map.get(test_row["delivery_id"])
+                    if not delivery:
+                        continue
+                    arm_spend += float(delivery["spend_usd"])
+                    outcome = db.outcome(delivery["delivery_id"], event, cutoff)
+                    if outcome and outcome["count"] is not None:
+                        arm_outcomes += int(outcome["count"])
+                    else:
+                        arm_pending = True
+                    secondary = db.secondary(delivery["delivery_id"], metric, cutoff)
+                    if secondary and secondary["numerator"] is not None and secondary["denominator"]:
+                        arm_num += int(secondary["numerator"])
+                        arm_den += int(secondary["denominator"])
+                cost = "n/a" if not arm_outcomes else format(arm_spend / arm_outcomes, ".2f")
+                outcome_text = "pending/partial" if arm_pending else str(arm_outcomes)
+                secondary_text = "n/a" if not arm_den else format(100 * arm_num / arm_den, ".2f") + "%"
+                findings.append(str(arm_id) + ": spend=" + format(arm_spend, ".2f") +
+                                ", outcomes=" + outcome_text + ", cost/outcome=" + cost +
+                                ", " + metric + "=" + secondary_text + ".")
+                varied.append(arm_rows[0]["changed_element"])
+                held_fixed.append(arm_rows[0]["held_fixed"])
             comparisons.append({"status": "analyzed", "comparison_id": test_id,
-                                "arms": list(arms),
-                                "varied": list(dict.fromkeys(rows[0]["changed_element"] for rows in arms.values())),
-                                "held_fixed": list(dict.fromkeys(rows[0]["held_fixed"] for rows in arms.values()))})
-            refs.append({"source_id": test_id, "detail": "Completed A/B test design."})
+                                "arms": list(arms), "varied": list(dict.fromkeys(varied)),
+                                "held_fixed": list(dict.fromkeys(held_fixed)),
+                                "finding": " ".join(findings)})
+            refs.append({"source_id": test_id, "detail": "Completed A/B test design and held-fixed conditions."})
 
     segments = db.segments(list(delivery_map), cutoff)
     creatives = []
@@ -265,6 +291,54 @@ def plan(request, db, root):
                           "reason": "Engagement is a creative signal, not proof of qualifying outcomes.",
                           "source_id": best["segment_report_id"]})
         refs.append({"source_id": best["segment_report_id"], "detail": "Video segment CTA response."})
+
+    # Propose a controlled one-variable test when the request states a creative hypothesis.
+    if re.search(r"\\b(test|creative|opening|version|edit|compare|comparison|poster|overlay|trial|slot|review)\\b",
+                 question, re.I) and not any(item.get("status") == "proposed" for item in comparisons):
+        lower = question.lower()
+        hypotheses = [
+            (("text-only", "text only"), "workspace prompt format", "text-only workspace prompt"),
+            (("size cue",), "placement of the size cue", "size cue shown earlier"),
+            (("larger product crop", "product crop"), "product image crop", "larger product crop"),
+            (("cost-ownership", "cost ownership"), "concrete cost-ownership example", "first line with a concrete cost-ownership example"),
+            (("booking cue",), "booking cue in the creative", "clear booking cue in the opening line"),
+            (("poster instructions",), "timing of poster instructions", "poster instructions shown earlier"),
+            (("first line",), "first-line copy", "first line tailored to the target audience"),
+            (("passing test result",), "order of proof and demo preview", "passing test result shown before the demo preview"),
+            (("compatibility",), "compatibility message placement", "compatibility check shown first"),
+        ]
+        selected = next((item for item in hypotheses if any(term in lower for term in item[0])), None)
+        element, revised_arm = (selected[1], selected[2]) if selected else (
+            (creatives[0]["element"] if creatives else "single creative element"),
+            "single-element revised creative",
+        )
+        base_ad = creatives[0]["ad_variant_id"] if creatives else (
+            allocations[0]["ad_variant_id"] if allocations else None
+        )
+        proposal = {
+            "status": "proposed", "comparison_id": None,
+            "arms": ["current creative", revised_arm], "varied": [element],
+            "held_fixed": ["eligible audience", "market", "placement", "offer",
+                           "CTA where possible", "spend per arm", "measurement window"],
+            "decision_rule": "Adopt the revised arm only if " + objective.replace("_", " ") +
+                             " improves after the qualifying event settles and " + metric +
+                             " remains " + operator + " " + format(limit, "g") +
+                             "%; otherwise retain the control.",
+        }
+        media = re.search(r"at least\\s+\\$([0-9]+(?:\\.[0-9]+)?)\\s+of media per arm", question, re.I)
+        if media:
+            per_arm = float(media.group(1))
+            fee_match = re.search(r"plus a one-time \\$([0-9]+(?:\\.[0-9]+)?)\\s+(?:setup|production) fee", question, re.I)
+            test_cost = 2 * per_arm + (float(fee_match.group(1)) if fee_match else 0.0)
+            proposal.update({"estimated_cost_usd": round(test_cost, 2),
+                             "available_for_test_usd": round(remaining, 2),
+                             "fits_budget": remaining + 1e-9 >= test_cost})
+        comparisons.append(proposal)
+        if not creatives:
+            creatives.append({"ad_variant_id": base_ad, "element": element,
+                              "proposed_change": "Test " + revised_arm +
+                              " against the current creative; change only this element.",
+                              "reason": "Validate the client hypothesis on qualifying outcomes and the protected secondary metric."})
 
     unique, seen = [], set()
     for ref in refs:
