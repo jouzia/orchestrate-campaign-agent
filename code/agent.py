@@ -293,7 +293,7 @@ def plan(request, db, root):
         refs.append({"source_id": best["segment_report_id"], "detail": "Video segment CTA response."})
 
     # Propose a controlled one-variable test when the request states a creative hypothesis.
-    if re.search(r"\\b(test|creative|opening|version|edit|compare|comparison|poster|overlay|trial|slot|review)\\b",
+    if re.search(r"\b(test|creative|opening|version|edit|compare|comparison|poster|overlay|trial|slot|review)\b",
                  question, re.I) and not any(item.get("status") == "proposed" for item in comparisons):
         lower = question.lower()
         hypotheses = [
@@ -325,10 +325,10 @@ def plan(request, db, root):
                              " remains " + operator + " " + format(limit, "g") +
                              "%; otherwise retain the control.",
         }
-        media = re.search(r"at least\\s+\\$([0-9]+(?:\\.[0-9]+)?)\\s+of media per arm", question, re.I)
+        media = re.search(r"at least\s+\$([0-9]+(?:\.[0-9]+)?)\s+of media per arm", question, re.I)
         if media:
             per_arm = float(media.group(1))
-            fee_match = re.search(r"plus a one-time \\$([0-9]+(?:\\.[0-9]+)?)\\s+(?:setup|production) fee", question, re.I)
+            fee_match = re.search(r"plus a one-time \$([0-9]+(?:\.[0-9]+)?)\s+(?:setup|production) fee", question, re.I)
             test_cost = 2 * per_arm + (float(fee_match.group(1)) if fee_match else 0.0)
             proposal.update({"estimated_cost_usd": round(test_cost, 2),
                              "available_for_test_usd": round(remaining, 2),
