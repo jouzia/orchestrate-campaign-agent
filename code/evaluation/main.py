@@ -160,15 +160,15 @@ try:
                 errors.append("funded placements are not ordered by the requested objective")
 
         shared = re.search(
-            r"shared cap covers ((?:ad_\\d+)(?:\\s+and\\s+ad_\\d+)*) together",
+            r"shared cap covers ((?:ad_\d+)(?:\s+and\s+ad_\d+)*) together",
             request.get("question", ""), re.I,
         )
         if shared:
-            shared_ids = re.findall(r"ad_\\d+", shared.group(1), re.I)
+            shared_ids = re.findall(r"ad_\d+", shared.group(1), re.I)
             dated_caps = [
                 (day, float(amount.replace(",", "")))
                 for day, amount in re.findall(
-                    r"(?:published and effective on )?(20\\d{2}-\\d{2}-\\d{2})\\s+(?:was|is)\\s+\\$([0-9,]+(?:\\.[0-9]+)?)",
+                    r"(?:published and effective on )?(20\d{2}-\d{2}-\d{2})\s+(?:was|is)\s+\$([0-9,]+(?:\.[0-9]+)?)",
                     request.get("question", ""), re.I,
                 )
                 if day <= request["as_of"]
