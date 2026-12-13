@@ -1,26 +1,38 @@
 # Validation record
 
-## Current public repository
+## Continuous integration
 
-The current public implementation has nine focused unit tests covering JSON serialization, threshold boundary semantics, invalid operators, and evidence-status classification. GitHub Actions compiles the Python sources and runs the suite on Python 3.10, 3.11, and 3.12.
+GitHub Actions compiles the Python source and runs the unit-test suite on Python 3.10, 3.11, and 3.12. The suite covers JSON serialization, evidence-state classification, threshold boundaries, invalid operators, dated contribution parsing, whole-outcome reservation projections, and allocation-cap arithmetic.
 
-The dataset-backed evaluator checks case coverage, JSON-array fields, and budget reconciliation. It is intentionally a basic contract check, not the full original challenge evaluator.
+## Dataset-backed validation
 
-## Historical development result
+The full evaluator is run with the upstream challenge dataset present at the repository root:
 
-An earlier development implementation was run against the complete challenge dataset and reported:
+```bash
+make validate
+```
+
+It checks:
+
+- Exact request/output case coverage and unique case IDs.
+- JSON-array output fields and budget reconciliation.
+- Positive allocations, eligible scopes, and campaign-ad membership.
+- Confirmed qualifying outcomes and passing secondary guardrails for funded placements.
+- Scope caps, latest effective/reported ad-specific caps, and explicit shared-ad caps.
+- Objective-consistent ordering of funded placements.
+- The one-booking/full-budget and positive-net-contribution requirements for full-budget alternatives.
+- Allocation and unallocated-budget agreement with all supplied worked examples.
+
+## Historical full-run baseline
+
+The recovered full development implementation was executed locally against the complete challenge dataset and reported:
 
 ```text
 coverage=True; passed=500/500; sample_agreement=37/37
 ```
 
-That result belongs to the earlier full challenge implementation and its evaluator. It has not been reproduced against the current public repository commit and must not be interpreted as a CI result for this source tree.
+This result documents the earlier complete development run and its matching evaluator. It is not a CI result and should not be represented as proof that every later refactor has independently reproduced the same score. Run `make validate` against the upstream dataset to verify the checked-out commit.
 
-## Known limitations
+## Boundaries and limitations
 
-- The public evaluator does not reproduce all original challenge-specific semantic checks.
-- The public planner does not yet implement every specialized decision path from the full development version (including all signed-contribution and full-budget reservation scenarios).
-- Creative recommendations are limited to observed video-segment engagement signals; they do not establish conversion lift.
-- Full reproduction requires separately obtaining the upstream dataset.
-
-These are deterministic software and data-contract checks. They do not establish causal campaign lift, forecast accuracy, legal compliance, or correctness of every natural-language recommendation.
+These checks establish deterministic contract and constraint consistency, not causal campaign lift, forecast calibration, legal compliance, or the correctness of every natural-language creative interpretation. Creative hypotheses are proposals for controlled tests; video CTA engagement is not evidence of qualifying conversion lift. The challenge dataset and media are not redistributed here; consult `DATASET_NOTICE.md`.
