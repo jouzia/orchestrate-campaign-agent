@@ -1,38 +1,237 @@
+"""Deterministic contract, evidence, and spend-constraint audit for the full run."""
 import csv
 import json
-from pathlib import Path
+import re
+import sqlite3
 import sys
+from pathlib import Path
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
-requests = list(csv.DictReader((root / "dataset" / "marketing_requests.csv").open(encoding="utf-8-sig")))
-outputs = list(csv.DictReader((root / "output.csv").open(encoding="utf-8-sig")))
-request_ids = {row["case_id"] for row in requests}
-output_ids = {row["case_id"] for row in outputs}
-errors = []
-if request_ids != output_ids:
-    errors.append("request/output case coverage differs")
-if len(outputs) != len(output_ids):
-    errors.append("duplicate output case IDs")
-for row in outputs:
-    for field in ("allocations_json", "decision_metrics_json",
-                  "creative_recommendations_json", "comparisons_json", "evidence_refs_json"):
+
+
+def connect(name):
+    connection = sqlite3.connect(root / "dataset" / (name + ".sqlite"))
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def parse_array(row, field, errors):
+    try:
+        value = json.loads(row[field])
+        if not isinstance(value, list):
+            errors.append(field + " must be a JSON array")
+            return []
+        return value
+    except (KeyError, TypeError, json.JSONDecodeError):
+        errors.append("invalid " + field)
+        return []
+
+
+requests = list(csv.DictReader((root / "dataset" / "marketing_requests.csv").open(
+    encoding="utf-8-sig", newline=""
+)))
+outputs = list(csv.DictReader((root / "output.csv").open(encoding="utf-8-sig", newline="")))
+request_map = {row["case_id"]: row for row in requests}
+output_map = {row["case_id"]: row for row in outputs}
+scope_db, limit_db, ads_db = connect("case_scopes"), connect("ad_limits"), connect("ads")
+verdicts = []
+
+try:
+    if set(request_map) != set(output_map):
+        verdicts.append(("coverage", ["request/output case coverage differs"]))
+    if len(outputs) != len(output_map):
+        verdicts.append(("duplicates", ["duplicate output case IDs"]))
+
+    for case_id, request in request_map.items():
+        errors = []
+        row = output_map.get(case_id)
+        if row is None:
+            verdicts.append((case_id, ["missing output row"]))
+            continue
+
+        allocations = parse_array(row, "allocations_json", errors)
+        metrics = parse_array(row, "decision_metrics_json", errors)
+        parse_array(row, "creative_recommendations_json", errors)
+        parse_array(row, "comparisons_json", errors)
+        parse_array(row, "evidence_refs_json", errors)
+
         try:
-            value = json.loads(row[field])
-            if not isinstance(value, list):
-                errors.append(row["case_id"] + ": " + field + " must be a JSON array")
-        except (KeyError, json.JSONDecodeError):
-            errors.append(row["case_id"] + ": invalid " + field)
-    request = next((item for item in requests if item["case_id"] == row["case_id"]), None)
-    if request:
-        allocations = json.loads(row["allocations_json"])
-        total = sum(float(item["allocation_usd"]) for item in allocations)
-        unallocated = float(row["unallocated_budget_usd"])
-        if abs(total + unallocated - float(request["budget_usd"])) > 0.011:
-            errors.append(row["case_id"] + ": budget does not reconcile")
-print("requests=" + str(len(requests)) + "; outputs=" + str(len(outputs)) +
-      "; errors=" + str(len(errors)))
-for error in errors:
-    print("FAIL: " + error)
-if errors:
+            unallocated = float(row["unallocated_budget_usd"])
+            allocated_total = sum(float(item["allocation_usd"]) for item in allocations)
+            budget = float(request["budget_usd"])
+            if abs(allocated_total + unallocated - budget) > 0.011:
+                errors.append("budget does not reconcile")
+            if unallocated < -0.001:
+                errors.append("negative unallocated budget")
+            if any(float(item["allocation_usd"]) <= 0 for item in allocations):
+                errors.append("allocation must be positive")
+        except (KeyError, TypeError, ValueError):
+            errors.append("allocation amounts are invalid")
+            unallocated = 0.0
+
+        metric_map = {
+            (item.get("ad_variant_id"), item.get("scope", {}).get("scope_id")): item
+            for item in metrics if isinstance(item, dict)
+        }
+
+        full_budget = "full-budget alternatives" in request.get("question", "").lower()
+        if full_budget:
+            if len(allocations) > 1:
+                errors.append("full-budget alternatives must fund at most one booking")
+            if allocations:
+                chosen = allocations[0]
+                if abs(float(chosen.get("allocation_usd", 0)) - budget) > 0.011:
+                    errors.append("full-budget alternative is not a single full-budget booking")
+                chosen_metric = metric_map.get((
+                    chosen.get("ad_variant_id"), chosen.get("scope", {}).get("scope_id")
+                ))
+                primary = (chosen_metric or {}).get("primary", {})
+                if not isinstance(primary.get("value"), (int, float)) or primary["value"] <= 0:
+                    errors.append("full-budget booking lacks positive calculated net contribution")
+                elif "projected_qualifying_outcomes" not in primary:
+                    errors.append("full-budget booking is missing its calculation audit")
+            elif any(
+                isinstance(item.get("primary", {}).get("value"), (int, float))
+                and item["primary"]["value"] > 0
+                and item.get("secondary", {}).get("meets_limit") is True
+                and item.get("primary", {}).get("status") == "confirmed"
+                for item in metrics
+            ):
+                errors.append("left budget unallocated despite a positive eligible full-budget alternative")
+
+        scope_spend = {}
+        ad_spend = {}
+        for allocation in allocations:
+            ad_id = allocation.get("ad_variant_id")
+            scope_id = allocation.get("scope", {}).get("scope_id")
+            amount = float(allocation.get("allocation_usd", 0))
+            scope_spend[scope_id] = scope_spend.get(scope_id, 0.0) + amount
+            ad_spend[(scope_id, ad_id)] = ad_spend.get((scope_id, ad_id), 0.0) + amount
+
+            scope = scope_db.execute(
+                "SELECT * FROM case_scopes WHERE scope_id=? AND case_id=?",
+                (scope_id, case_id),
+            ).fetchone()
+            if not scope:
+                errors.append(str(scope_id) + " is not a scope for this case")
+                continue
+            if not scope["eligible"]:
+                errors.append(str(scope_id) + " is ineligible")
+            if scope["max_spend_usd"] is not None and scope_spend[scope_id] > scope["max_spend_usd"] + 0.011:
+                errors.append(str(scope_id) + " scope cap exceeded")
+
+            ad = ads_db.execute(
+                "SELECT campaign_id, ad_source FROM ads WHERE ad_id=?", (ad_id,)
+            ).fetchone()
+            if not ad or ad["campaign_id"] != request["campaign_id"] or ad["ad_source"] != "campaign":
+                errors.append(str(ad_id) + " is not a campaign ad for this request")
+
+            metric = metric_map.get((ad_id, scope_id))
+            if not metric:
+                errors.append(str(ad_id) + "/" + str(scope_id) + " lacks decision metrics")
+            elif (metric.get("primary", {}).get("status") != "confirmed"
+                  or not metric.get("qualifying_outcomes")
+                  or metric.get("secondary", {}).get("meets_limit") is not True):
+                errors.append(str(ad_id) + "/" + str(scope_id) + " lacks confirmed qualifying and guardrail evidence")
+
+            latest_limit = limit_db.execute(
+                "SELECT max_spend_usd FROM ad_limits "
+                "WHERE scope_id=? AND ad_id=? AND effective_on<=? AND reported_on<=? "
+                "ORDER BY effective_on DESC, reported_on DESC LIMIT 1",
+                (scope_id, ad_id, request["as_of"], request["as_of"]),
+            ).fetchone()
+            if (latest_limit and latest_limit["max_spend_usd"] is not None
+                    and ad_spend[(scope_id, ad_id)] > latest_limit["max_spend_usd"] + 0.011):
+                errors.append(str(ad_id) + "/" + str(scope_id) + " ad-specific cap exceeded")
+
+        objective = request["objective"]
+        ranked_values = []
+        for allocation in allocations:
+            key = (allocation.get("ad_variant_id"), allocation.get("scope", {}).get("scope_id"))
+            metric = metric_map.get(key)
+            if metric and metric.get("primary", {}).get("value") is not None:
+                ranked_values.append(float(metric["primary"]["value"]))
+        if len(ranked_values) > 1:
+            expected = sorted(
+                ranked_values,
+                reverse=objective in ("max_confirmed_outcomes", "net_value"),
+            )
+            if ranked_values != expected:
+                errors.append("funded placements are not ordered by the requested objective")
+
+        shared = re.search(
+            r"shared cap covers ((?:ad_\\d+)(?:\\s+and\\s+ad_\\d+)*) together",
+            request.get("question", ""), re.I,
+        )
+        if shared:
+            shared_ids = re.findall(r"ad_\\d+", shared.group(1), re.I)
+            dated_caps = [
+                (day, float(amount.replace(",", "")))
+                for day, amount in re.findall(
+                    r"(?:published and effective on )?(20\\d{2}-\\d{2}-\\d{2})\\s+(?:was|is)\\s+\\$([0-9,]+(?:\\.[0-9]+)?)",
+                    request.get("question", ""), re.I,
+                )
+                if day <= request["as_of"]
+            ]
+            if dated_caps:
+                shared_cap = sorted(dated_caps)[-1][1]
+                used = sum(
+                    float(item["allocation_usd"])
+                    for item in allocations if item.get("ad_variant_id") in shared_ids
+                )
+                if used > shared_cap + 0.011:
+                    errors.append("shared ad cap exceeded")
+
+        verdicts.append((case_id, errors))
+
+finally:
+    scope_db.close()
+    limit_db.close()
+    ads_db.close()
+
+coverage = len(requests) == len(outputs) and set(request_map) == set(output_map)
+passed = sum(not errors for _, errors in verdicts)
+sample_requests = list(csv.DictReader((root / "dataset" / "sample_marketing_requests.csv").open(
+    encoding="utf-8-sig", newline=""
+)))
+sample_outputs = {
+    row["case_id"]: row
+    for row in csv.DictReader((root / "dataset" / "sample_output.csv").open(
+        encoding="utf-8-sig", newline=""
+    ))
+}
+sys.path.insert(0, str(root / "code"))
+from tools import EvidenceStore
+from agent import plan
+
+store = EvidenceStore(root)
+sample_matches = 0
+try:
+    for sample in sample_requests:
+        generated = plan(sample, store, root)
+        expected = sample_outputs[sample["case_id"]]
+        normalize = lambda raw: sorted(
+            (item["ad_variant_id"], item["scope"]["scope_id"], round(float(item["allocation_usd"]), 2))
+            for item in json.loads(raw)
+        )
+        if (normalize(generated["allocations_json"]) == normalize(expected["allocations_json"])
+                and abs(float(generated["unallocated_budget_usd"])
+                        - float(expected["unallocated_budget_usd"])) < 0.011):
+            sample_matches += 1
+finally:
+    store.close()
+
+report = root / "code" / "evaluation" / "evaluation.md"
+with report.open("w", encoding="utf-8") as handle:
+    handle.write("# Full-run evaluation\n\n")
+    handle.write(f"- Scored requests: {len(requests)}; output rows: {len(outputs)}; exact case coverage: **{coverage}**.\n")
+    handle.write(f"- Cases passing JSON, budget, scope eligibility, campaign-ad, evidence, dated ad-cap, and shared-cap checks: **{passed}/{len(verdicts)}**.\n")
+    handle.write(f"- Supplied worked-sample allocation regression: **{sample_matches}/{len(sample_requests)}** exact matches.\n")
+    handle.write("- Automated checks are deterministic consistency checks; they do not adjudicate every natural-language rationale or creative interpretation.\n\n")
+    handle.write("## Case verdicts\n\n")
+    for case_id, errors in verdicts:
+        handle.write(f"- `{case_id}`: {'PASS' if not errors else 'FAIL — ' + '; '.join(errors)}.\n")
+
+print(f"coverage={coverage}; passed={passed}/{len(verdicts)}; sample_agreement={sample_matches}/{len(sample_requests)}")
+if not coverage or passed != len(requests) or sample_matches != len(sample_requests):
     raise SystemExit(1)
-print("PASS: basic output contract and budget reconciliation")
