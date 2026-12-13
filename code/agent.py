@@ -210,7 +210,7 @@ def plan(request, db, root):
             scope_cap = float(scope["max_spend_usd"]) if scope["max_spend_usd"] is not None else budget
             score = value if value is not None else (outcomes / spend if spend else 0)
             rank = -score if objective in ("max_confirmed_outcomes", "net_value") else score
-            candidates.append((rank, ad_id, sid, min(cap, scope_cap)))
+            candidates.append((rank, ad_id, sid, cap, scope_cap))
             refs.append({"source_id": ad_id, "detail": str(ad.get("brand", "")) + " campaign ad."})
 
     candidates.sort()
@@ -218,18 +218,18 @@ def plan(request, db, root):
     shared_remaining = shared_cap
     if full_budget:
         # A reservation alternative is indivisible: fund at most one full-budget booking.
-        for _, ad_id, sid, cap in candidates:
+        for _, ad_id, sid, ad_cap, scope_cap in candidates:
             shared_left = shared_remaining if ad_id in shared_ids else None
-            if cap + 1e-9 >= budget and (shared_left is None or shared_left + 1e-9 >= budget):
+            if min(ad_cap, scope_cap) + 1e-9 >= budget and (shared_left is None or shared_left + 1e-9 >= budget):
                 allocations.append({"ad_variant_id": ad_id, "scope": {"scope_id": sid},
                                     "allocation_usd": round(budget, 2)})
                 remaining = 0.0
                 break
     else:
-        for _, ad_id, sid, cap in candidates:
-            scope_left = cap - used_scopes.get(sid, 0)
+        for _, ad_id, sid, ad_cap, scope_cap in candidates:
+            scope_left = scope_cap - used_scopes.get(sid, 0)
             shared_left = shared_remaining if ad_id in shared_ids else None
-            amount = allocation_amount(remaining, cap, scope_left, shared_left)
+            amount = allocation_amount(remaining, ad_cap, scope_left, shared_left)
             if amount > 0:
                 allocations.append({"ad_variant_id": ad_id, "scope": {"scope_id": sid},
                                     "allocation_usd": round(amount, 2)})
