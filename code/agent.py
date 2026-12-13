@@ -293,8 +293,10 @@ def plan(request, db, root):
         refs.append({"source_id": best["segment_report_id"], "detail": "Video segment CTA response."})
 
     # Propose a controlled one-variable test when the request states a creative hypothesis.
-    if re.search(r"\b(test|creative|opening|version|edit|compare|comparison|poster|overlay|trial|slot|review)\b",
-                 question, re.I) and not any(item.get("status") == "proposed" for item in comparisons):
+    if (re.search(r"\b(test|creative|opening|version|edit|compare|comparison|poster|overlay|trial|slot|review)\b",
+                  question, re.I) or inventory_notes) and not any(
+                      item.get("status") == "proposed" for item in comparisons
+                  ):
         lower = question.lower()
         hypotheses = [
             (("text-only", "text only"), "workspace prompt format", "text-only workspace prompt"),
