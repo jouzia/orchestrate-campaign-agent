@@ -127,6 +127,25 @@ class PlanIntegrationTests(unittest.TestCase):
         self.assertEqual(selected["primary"]["projected_qualifying_outcomes"], 20)
         self.assertEqual(selected["primary"]["projected_net_contribution_usd"], 64.0)
 
+    def test_latest_ad_cap_and_independent_scope_cap_both_apply(self):
+        limits = {
+            "ad_1": [
+                {"limit_id": "latest", "max_spend_usd": 80.0,
+                 "remaining_capacity": None, "reason": "Latest approval"},
+                {"limit_id": "older", "max_spend_usd": 120.0,
+                 "remaining_capacity": None, "reason": "Older approval"},
+            ]
+        }
+        db = evidence_store([("ad_1", 100.0, 20)], limits)
+        db.scopes = lambda case_id: [
+            {"scope_id": "scope_1", "eligible": 1, "max_spend_usd": 55.0}
+        ]
+        result = plan(request(), db, ROOT)
+        allocations = json.loads(result["allocations_json"])
+        self.assertEqual(len(allocations), 1)
+        self.assertEqual(allocations[0]["allocation_usd"], 55.0)
+        self.assertEqual(float(result["unallocated_budget_usd"]), 45.0)
+
     def test_pending_secondary_measurement_cannot_be_funded(self):
         db = evidence_store([("ad_1", 100.0, 20)])
         db._secondary["delivery_0"] = {
