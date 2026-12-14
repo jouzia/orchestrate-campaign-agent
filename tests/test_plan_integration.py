@@ -1,0 +1,143 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "code"))
+
+from agent import plan
+
+
+class FakeEvidenceStore:
+    def __init__(self, ads, delivery_rows, outcomes, secondary, limits=None):
+        self._ads = ads
+        self._delivery_rows = delivery_rows
+        self._outcomes = outcomes
+        self._secondary = secondary
+        self._limits = limits or {}
+
+    def scopes(self, case_id):
+        return [{"scope_id": "scope_1", "eligible": 1, "max_spend_usd": 200.0}]
+
+    def ads(self, campaign_id):
+        return self._ads
+
+    def deliveries(self, scope_id, ad_id, cutoff):
+        return [row for row in self._delivery_rows if row["ad_id"] == ad_id]
+
+    def outcome(self, delivery_id, event, cutoff):
+        return self._outcomes.get(delivery_id)
+
+    def secondary(self, delivery_id, metric, cutoff):
+        return self._secondary.get(delivery_id)
+
+    def limits(self, scope_id, ad_id, cutoff):
+        return self._limits.get(ad_id, [])
+
+    def comparisons(self, delivery_ids, cutoff):
+        return []
+
+    def segments(self, delivery_ids, cutoff):
+        return []
+
+
+def request(question="", objective="max_confirmed_outcomes", budget=100.0):
+    return {
+        "case_id": "case_test",
+        "as_of": "2026-12-01",
+        "campaign_id": "campaign_test",
+        "success_event": "purchase",
+        "secondary_metric": "refund_rate",
+        "secondary_operator": "<=",
+        "secondary_limit_pct": 10,
+        "budget_usd": budget,
+        "objective": objective,
+        "question": question,
+    }
+
+
+def evidence_store(ad_specs, limits=None):
+    ads = []
+    deliveries = []
+    outcomes = {}
+    secondary = {}
+    for index, (ad_id, spend, count) in enumerate(ad_specs):
+        ads.append({"ad_id": ad_id, "brand": "Test", "campaign_id": "campaign_test"})
+        delivery_id = "delivery_" + str(index)
+        deliveries.append({"delivery_id": delivery_id, "ad_id": ad_id, "spend_usd": spend})
+        outcomes[delivery_id] = {"count": count, "report_id": "outcome_" + str(index)}
+        secondary[delivery_id] = {
+            "numerator": 5, "denominator": 100, "report_id": "secondary_" + str(index)
+        }
+    return FakeEvidenceStore(ads, deliveries, outcomes, secondary, limits)
+
+
+class PlanIntegrationTests(unittest.TestCase):
+    def test_shared_cap_limits_combined_ad_allocations(self):
+        db = evidence_store([
+            ("ad_1", 100.0, 20),
+            ("ad_2", 100.0, 10),
+        ])
+        result = plan(
+            request("A shared cap covers ad_1 and ad_2 together. "
+                    "Published and effective on 2026-01-01 was $60."),
+            db, ROOT,
+        )
+        allocations = json.loads(result["allocations_json"])
+        self.assertEqual(allocations, [{
+            "ad_variant_id": "ad_1",
+            "scope": {"scope_id": "scope_1"},
+            "allocation_usd": 60.0,
+        }])
+        self.assertEqual(float(result["unallocated_budget_usd"]), 40.0)
+
+    def test_full_budget_reservation_funds_only_best_positive_alternative(self):
+        limits = {
+            "ad_1": [{
+                "limit_id": "limit_1",
+                "max_spend_usd": 200.0,
+                "remaining_capacity": 200.0,
+                "reason": "Signed account finance terms: Contribution is $9.20 per qualifying order",
+            }],
+            "ad_2": [{
+                "limit_id": "limit_2",
+                "max_spend_usd": 200.0,
+                "remaining_capacity": 200.0,
+                "reason": "Signed account finance terms: Contribution is $9.20 per qualifying order",
+            }],
+        }
+        db = evidence_store([
+            ("ad_1", 100.0, 20),
+            ("ad_2", 100.0, 15),
+        ], limits)
+        result = plan(
+            request("Compare full-budget alternatives using signed account terms.",
+                    objective="net_value", budget=100.0),
+            db, ROOT,
+        )
+        allocations = json.loads(result["allocations_json"])
+        metrics = json.loads(result["decision_metrics_json"])
+        self.assertEqual(len(allocations), 1)
+        self.assertEqual(allocations[0]["ad_variant_id"], "ad_1")
+        self.assertEqual(allocations[0]["allocation_usd"], 100.0)
+        self.assertEqual(float(result["unallocated_budget_usd"]), 0.0)
+        selected = next(row for row in metrics if row["ad_variant_id"] == "ad_1")
+        self.assertEqual(selected["primary"]["projected_qualifying_outcomes"], 20)
+        self.assertEqual(selected["primary"]["projected_net_contribution_usd"], 64.0)
+
+    def test_pending_secondary_measurement_cannot_be_funded(self):
+        db = evidence_store([("ad_1", 100.0, 20)])
+        db._secondary["delivery_0"] = {
+            "numerator": None, "denominator": 0,
+            "settles_on": "2026-12-10", "report_id": "secondary_pending",
+        }
+        result = plan(request(), db, ROOT)
+        self.assertEqual(json.loads(result["allocations_json"]), [])
+        metric = json.loads(result["decision_metrics_json"])[0]
+        self.assertEqual(metric["secondary"]["status"], "pending")
+        self.assertIsNone(metric["secondary"]["meets_limit"])
+
+
+if __name__ == "__main__":
+    unittest.main()
