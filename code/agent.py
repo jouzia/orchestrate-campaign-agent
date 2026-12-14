@@ -103,6 +103,7 @@ def plan(request, db, root):
                 continue
             spend = sum(float(row["spend_usd"]) for row in records)
             outcomes, numerator, denominator = 0, 0, 0
+            confirmed_outcome_reports = 0
             missing, pending, secondary_missing, secondary_pending = False, False, False, False
             outcome_refs, secondary_refs = [], []
             for delivery in records:
@@ -117,6 +118,7 @@ def plan(request, db, root):
                     outcome_refs.append(result["report_id"])
                 else:
                     outcomes += int(result["count"])
+                    confirmed_outcome_reports += 1
                     outcome_refs.append(result["report_id"])
                 result = db.secondary(delivery["delivery_id"], metric, cutoff)
                 if not result:
@@ -130,7 +132,7 @@ def plan(request, db, root):
                     numerator += int(result["numerator"])
                     denominator += int(result["denominator"])
                     secondary_refs.append(result["report_id"])
-            status = outcome_status(missing, pending, outcomes)
+            status = outcome_status(missing, pending, confirmed_outcome_reports)
             sec_status = ("pending" if secondary_pending else
                           "unavailable" if secondary_missing or not denominator else "confirmed")
             sec_value = round(100 * numerator / denominator, 2) if sec_status == "confirmed" else None
