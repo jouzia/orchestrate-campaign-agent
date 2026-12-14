@@ -52,6 +52,7 @@ def request(question="", objective="max_confirmed_outcomes", budget=100.0):
         "secondary_operator": "<=",
         "secondary_limit_pct": 10,
         "budget_usd": budget,
+        "incentive_cost_usd": 1.0,
         "objective": objective,
         "question": question,
     }
