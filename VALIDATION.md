@@ -2,7 +2,7 @@
 
 ## Continuous integration
 
-GitHub Actions compiles the Python source and runs **23 tests** on Python 3.10, 3.11, and 3.12. The suite covers JSON serialization, evidence-state classification, threshold boundaries, invalid operators, dated contribution parsing, whole-outcome reservation projections, and allocation-cap arithmetic. Integration tests exercise shared-ad caps, independent scope/ad caps, full-budget reservation selection, and the rule that pending secondary evidence cannot be funded.
+GitHub Actions compiles the Python source and runs **24 tests** on Python 3.10, 3.11, and 3.12. The suite covers JSON serialization, evidence-state classification, threshold boundaries, invalid operators, dated contribution parsing, whole-outcome reservation projections, and allocation-cap arithmetic. Integration tests exercise shared-ad caps, independent scope/ad caps, full-budget reservation selection, and the rule that pending secondary evidence cannot be funded, and confirmed zero outcomes are not confused with missing evidence.
 
 ## Dataset-backed validation
 
