@@ -146,6 +146,19 @@ class PlanIntegrationTests(unittest.TestCase):
         self.assertEqual(allocations[0]["allocation_usd"], 55.0)
         self.assertEqual(float(result["unallocated_budget_usd"]), 45.0)
 
+
+    def test_confirmed_zero_outcomes_plus_missing_report_is_partial_not_unavailable(self):
+        db = evidence_store([
+            ("ad_1", 50.0, 0),
+            ("ad_1", 50.0, 5),
+        ])
+        db._outcomes.pop("delivery_1")
+        result = plan(request(), db, ROOT)
+        self.assertEqual(json.loads(result["allocations_json"]), [])
+        metric = json.loads(result["decision_metrics_json"])[0]
+        self.assertEqual(metric["primary"]["status"], "partial_window")
+        self.assertEqual(metric["qualifying_outcomes"], 0)
+
     def test_pending_secondary_measurement_cannot_be_funded(self):
         db = evidence_store([("ad_1", 100.0, 20)])
         db._secondary["delivery_0"] = {
