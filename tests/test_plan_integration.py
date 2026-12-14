@@ -159,6 +159,34 @@ class PlanIntegrationTests(unittest.TestCase):
         self.assertEqual(metric["primary"]["status"], "partial_window")
         self.assertEqual(metric["qualifying_outcomes"], 0)
 
+
+    def test_future_dated_contribution_terms_cannot_be_used(self):
+        db = evidence_store([("ad_1", 100.0, 20)])
+        result = plan(
+            request(
+                "Terms effective on 2026-12-10 are $8.00 per qualifying unit for ad_1.",
+                objective="net_value",
+            ),
+            db, ROOT,
+        )
+        self.assertEqual(json.loads(result["allocations_json"]), [])
+        metric = json.loads(result["decision_metrics_json"])[0]
+        self.assertIsNone(metric["primary"]["value"])
+
+    def test_signed_contribution_terms_respect_incentive_credit_wording(self):
+        db = evidence_store([("ad_1", 100.0, 20)])
+        result = plan(
+            request(
+                "Terms effective on 2026-11-10 are $8.00 per qualifying unit for ad_1. "
+                "These amounts already reflect returns and offer credits.",
+                objective="net_value",
+            ),
+            db, ROOT,
+        )
+        metric = json.loads(result["decision_metrics_json"])[0]
+        self.assertEqual(metric["primary"]["value"], 160.0)
+        self.assertEqual(json.loads(result["allocations_json"])[0]["allocation_usd"], 100.0)
+
     def test_pending_secondary_measurement_cannot_be_funded(self):
         db = evidence_store([("ad_1", 100.0, 20)])
         db._secondary["delivery_0"] = {
