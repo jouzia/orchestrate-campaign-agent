@@ -36,6 +36,6 @@ See `DATASET_NOTICE.md` before redistributing challenge materials. The dataset a
 - `tests/` — focused decision-helper regression tests
 - `.github/workflows/validate.yml` — Python 3.10–3.12 CI
 
-See `ARCHITECTURE.md` and `VALIDATION.md` for design and validation boundaries. A historical full-dataset development run reported 500/500 case checks and 37/37 worked-sample allocation matches. That historical result is not a GitHub Actions result; reproduce the current source against the separately obtained dataset with `make validate`.
+The latest documented full-dataset run independently reproduced **500/500 case checks** and **37/37 worked-sample allocation matches** against source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`. GitHub Actions separately passed the 26-test suite on Python 3.10, 3.11, and 3.12. See [VALIDATION.md](VALIDATION.md) for the exact scope and limitations. The challenge dataset is not included, so a fresh dataset-backed run requires obtaining it separately.
 
 The MIT license applies only to original solution code. Upstream challenge datasets, specifications, media, and trademarks remain subject to their own terms.
