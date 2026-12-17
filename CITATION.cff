@@ -1,9 +1,0 @@
-cff-version: 1.2.0
-message: "If you use this campaign decision agent, cite this repository and the upstream HackerRank Orchestrate December 2026 challenge materials."
-title: "Evidence-Grounded Campaign Decision Agent"
-authors:
-  - family-names: "H"
-    given-names: "Shaik Jouzia Afreen"
-year: 2026
-type: software
-license: MIT
