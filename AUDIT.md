@@ -1,7 +1,7 @@
 # Technical audit: allocation and evidence edge cases
 
 **Reviewed branch:** `main`  
-**Reviewed source:** `8c4fb46294e5f92867fea05bf5258ded9269e282`  
+**Reviewed source:** `0839fa949d80e77feecd7454ebb69d77619a1c53`  
 **Scope:** evidence selection, ranking, allocation constraints, comparison summaries, and evaluator coverage.  
 **Dataset inspection:** the supplied HackerRank December 2026 SQLite dataset, kept outside this repository.
 
@@ -44,22 +44,21 @@ Thus the proposed “newer NULL cap hides an older monetary cap” case does not
 
 **Decision:** no planner/evaluator change. If a future dataset includes NULL monetary caps, the source contract must specify whether NULL means “no cap,” “unchanged,” or “not specified” before selecting a carry-forward or replacement rule. Any resulting behavior change must be made consistently in planner and evaluator.
 
-### 3. A/B comparison summaries collapse missing and pending outcomes
+### 3. A/B comparison summaries now distinguish missing and pending outcomes
 
 **Location:** `code/agent.py`, completed comparison aggregation.
 
-For each test arm, an absent outcome row or an outcome with a NULL count sets one boolean. The displayed label is then `pending/partial`, so unavailable evidence and unsettled evidence are conflated.
+**Resolved:** each arm now classifies its outcome evidence with the same `confirmed`, `pending`, `partial_window`, or `unavailable` states used by the primary evidence path. The structured comparison includes an `outcome_statuses` map, and the finding text labels non-confirmed counts explicitly rather than calling all of them `pending/partial`.
 
-**Risk:** comparison summaries can overstate that evidence is merely pending when the source record is actually missing or unavailable. This does not currently make a placement fundable; the primary allocation path uses separate evidence-state logic.
+A new integration regression test supplies one arm with a missing report and another with an unsettled report. It asserts `unavailable` and `pending` respectively.
 
-**Recommended action:** reuse the confirmed/pending/partial/unavailable classification for each arm and include the state in structured comparison output.
+**Scope:** this changes comparison reporting only. It does not change candidate eligibility, ranking, spend caps, or allocation amounts.
 
 ### 4. Regression coverage should include boundary combinations
 
-The existing integration tests cover a shared cap, a full-budget booking, independent ad/scope caps, partial outcome evidence, future-dated terms, incentive wording, and pending secondary evidence. Add targeted tests if the relevant input semantics are adopted or generalized:
+The integration tests cover a shared cap, a full-budget booking, independent ad/scope caps, partial outcome evidence, missing-versus-pending A/B outcomes, future-dated terms, incentive wording, and pending secondary evidence. Additional boundary tests remain useful:
 
-- Missing versus unsettled outcome evidence in an A/B arm.
-- One shared-ad cap spanning multiple scopes.
+ - One shared-ad cap spanning multiple scopes.
 - Multiple allocations competing for one scope cap and one shared cap.
 - Decimal-cent rounding at a cap boundary.
 - Same-day duplicate reports only if a supported input schema can actually contain them.
@@ -74,4 +73,4 @@ The existing integration tests cover a shared cap, a full-budget booking, indepe
 
 ## Audit decision
 
-**No production allocation logic changed.** The two data-selection concerns were not present in the supplied dataset, and the A/B summary issue is a reporting-state distinction rather than a demonstrated funding error. Avoiding speculative changes preserves the validated allocation behavior. The A/B state distinction remains the clearest contained hardening opportunity.
+**No production allocation logic changed.** The two data-selection concerns were not present in the supplied dataset. The A/B reporting ambiguity was fixed and covered by a regression test without changing funding decisions. The remaining boundary tests are hardening opportunities, not demonstrated defects.
