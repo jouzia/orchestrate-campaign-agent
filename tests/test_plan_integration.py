@@ -200,5 +200,42 @@ class PlanIntegrationTests(unittest.TestCase):
         self.assertIsNone(metric["secondary"]["meets_limit"])
 
 
+    def test_ab_comparison_distinguishes_missing_from_unsettled_outcomes(self):
+        db = evidence_store([
+            ("ad_1", 50.0, 0),
+            ("ad_2", 50.0, 5),
+        ])
+        db._outcomes.pop("delivery_0")
+        db._outcomes["delivery_1"] = {
+            "count": None,
+            "settles_on": "2026-12-10",
+            "report_id": "outcome_pending",
+        }
+        db.comparisons = lambda delivery_ids, cutoff: [
+            {
+                "comparison_id": "comparison_1",
+                "arm_id": "arm_missing",
+                "delivery_id": "delivery_0",
+                "changed_element": "control",
+                "held_fixed": "audience and placement",
+            },
+            {
+                "comparison_id": "comparison_1",
+                "arm_id": "arm_pending",
+                "delivery_id": "delivery_1",
+                "changed_element": "treatment",
+                "held_fixed": "audience and placement",
+            },
+        ]
+
+        result = plan(request(), db, ROOT)
+        comparison = json.loads(result["comparisons_json"])[0]
+        self.assertEqual(
+            comparison["outcome_statuses"],
+            {"arm_missing": "unavailable", "arm_pending": "pending"},
+        )
+        self.assertIn("outcomes=unavailable (confirmed=0)", comparison["finding"])
+        self.assertIn("outcomes=pending (confirmed=0)", comparison["finding"])
+
 if __name__ == "__main__":
     unittest.main()
