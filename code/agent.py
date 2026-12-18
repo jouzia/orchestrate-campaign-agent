@@ -250,25 +250,34 @@ def plan(request, db, root):
     for test_id, arms in groups.items():
         if len(arms) > 1:
             findings, varied, held_fixed = [], [], []
+            arm_outcome_statuses = {}
             for arm_id, arm_rows in arms.items():
                 arm_spend = arm_outcomes = arm_num = arm_den = 0
-                arm_pending = False
+                arm_missing = arm_pending = False
                 for test_row in arm_rows:
                     delivery = delivery_map.get(test_row["delivery_id"])
                     if not delivery:
                         continue
                     arm_spend += float(delivery["spend_usd"])
                     outcome = db.outcome(delivery["delivery_id"], event, cutoff)
-                    if outcome and outcome["count"] is not None:
-                        arm_outcomes += int(outcome["count"])
+                    if not outcome:
+                        arm_missing = True
+                    elif outcome["count"] is None:
+                        if outcome.get("settles_on") and outcome["settles_on"] > cutoff:
+                            arm_pending = True
+                        else:
+                            arm_missing = True
                     else:
-                        arm_pending = True
+                        arm_outcomes += int(outcome["count"])
                     secondary = db.secondary(delivery["delivery_id"], metric, cutoff)
                     if secondary and secondary["numerator"] is not None and secondary["denominator"]:
                         arm_num += int(secondary["numerator"])
                         arm_den += int(secondary["denominator"])
+                arm_status = outcome_status(arm_missing, arm_pending, arm_outcomes)
+                arm_outcome_statuses[arm_id] = arm_status
                 cost = "n/a" if not arm_outcomes else format(arm_spend / arm_outcomes, ".2f")
-                outcome_text = "pending/partial" if arm_pending else str(arm_outcomes)
+                outcome_text = (str(arm_outcomes) if arm_status == "confirmed" else
+                                arm_status + " (confirmed=" + str(arm_outcomes) + ")")
                 secondary_text = "n/a" if not arm_den else format(100 * arm_num / arm_den, ".2f") + "%"
                 findings.append(str(arm_id) + ": spend=" + format(arm_spend, ".2f") +
                                 ", outcomes=" + outcome_text + ", cost/outcome=" + cost +
@@ -276,7 +285,8 @@ def plan(request, db, root):
                 varied.append(arm_rows[0]["changed_element"])
                 held_fixed.append(arm_rows[0]["held_fixed"])
             comparisons.append({"status": "analyzed", "comparison_id": test_id,
-                                "arms": list(arms), "varied": list(dict.fromkeys(varied)),
+                                "arms": list(arms), "outcome_statuses": arm_outcome_statuses,
+                                "varied": list(dict.fromkeys(varied)),
                                 "held_fixed": list(dict.fromkeys(held_fixed)),
                                 "finding": " ".join(findings)})
             refs.append({"source_id": test_id, "detail": "Completed A/B test design and held-fixed conditions."})
