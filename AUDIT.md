@@ -1,13 +1,13 @@
 # Technical audit: allocation and evidence edge cases
 
 **Reviewed branch:** `main`  
-**Reviewed source:** `0839fa949d80e77feecd7454ebb69d77619a1c53`  
+**Reviewed source:** `2ca3398918ba90f50b3a27ba2e717f81c90defc9`  
 **Scope:** evidence selection, ranking, allocation constraints, comparison summaries, and evaluator coverage.  
 **Dataset inspection:** the supplied HackerRank December 2026 SQLite dataset, kept outside this repository.
 
 ## Executive result
 
-No allocation defect was demonstrated by the existing 26-test suite or the independently reproduced 500-case dataset run (500/500 cases and 37/37 worked samples). A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
+No allocation defect was demonstrated by the independently reproduced historical 500-case dataset run (500/500 cases and 37/37 worked samples) or by the current 34-test CI suite. The full dataset result remains tied to its historical source commit; it has not been rerun against the current source. A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
 
 - Same-day duplicate outcome/secondary reports for the same delivery and metric are prevented by database uniqueness constraints.
 - No ad-limit record in the supplied dataset has a NULL monetary cap, so the capacity-only/newer-NULL-cap scenario does not occur.
@@ -56,18 +56,22 @@ A new integration regression test supplies one arm with a missing report and ano
 
 ### 4. Regression coverage should include boundary combinations
 
-The integration tests cover a shared cap, a full-budget booking, independent ad/scope caps, partial outcome evidence, missing-versus-pending A/B outcomes, future-dated terms, incentive wording, and pending secondary evidence. Additional boundary tests remain useful:
+The integration tests cover a shared cap, a full-budget booking, independent ad/scope caps, partial outcome evidence, missing-versus-pending A/B outcomes, future-dated terms, incentive wording, pending secondary evidence, a shared cap spanning multiple scopes, multiple ads competing for one scope cap, and exact decimal-cent boundaries. The first three allocation-boundary gaps identified in the earlier audit are now covered. Remaining tests should target same-day duplicate reports only if a supported input schema can actually contain them, and newer NULL monetary caps only after NULL/carry-forward semantics are specified.
 
- - One shared-ad cap spanning multiple scopes.
-- Multiple allocations competing for one scope cap and one shared cap.
-- Decimal-cent rounding at a cap boundary.
-- Same-day duplicate reports only if a supported input schema can actually contain them.
-- Newer NULL monetary caps only after the NULL/carry-forward semantics are specified.
+### 5. Objective ranking is explicit and deterministic
+
+**Location:** `code/agent.py`, `rank_candidates()` and candidate allocation.
+
+**Resolved:** candidate ordering is now centralized in a pure helper. `max_confirmed_outcomes` and `net_value` rank larger scores first; `cost_per_outcome` ranks smaller scores first. Equal scores use stable lexical tie-breaks by ad ID and then scope ID. This makes the selected order independent of the order in which evidence rows happen to be returned.
+
+Regression coverage verifies all three objective directions, equal-score tie-breaks, invariance under reversed candidate input, and end-to-end planner selection where the outcome-volume and cost-per-outcome objectives prefer different ads.
+
+**Scope:** this establishes deterministic objective application, not causal lift, forecast quality, or that a historical score predicts future campaign performance. The full challenge dataset has not yet been rerun against this ranking refactor.
 
 ## Verified baseline
 
-- GitHub Actions passed the 26-test suite across Python 3.10, 3.11, and 3.12 on the reviewed documentation commits.
-- Full dataset run on source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`: 500/500 cases passed; 37/37 worked-sample allocations matched.
+- GitHub Actions passed the current 34-test suite across Python 3.10, 3.11, and 3.12 at source commit `2ca3398918ba90f50b3a27ba2e717f81c90defc9` (workflow run [50622446833](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622446833)).
+- Historical full dataset run on source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`: 26 unit tests passed; 500/500 cases passed; 37/37 worked-sample allocations matched. This dataset-backed result has not been reproduced against the current source.
 - The dataset-backed inspection in this follow-up confirmed the report uniqueness constraints and the ad-limit row distributions stated above.
 - The full dataset run and database inspection were local; the challenge dataset is not included in this repository.
 
