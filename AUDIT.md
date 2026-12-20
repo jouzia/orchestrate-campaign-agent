@@ -1,7 +1,7 @@
 # Technical audit: allocation and evidence edge cases
 
 **Reviewed branch:** `main`  
-**Reviewed source:** `64bbf094c036ed17fdcff583afb1be39aaabfdb9`  
+**Reviewed source:** `7c26a8312e7f40c28b3c8ec2092854d632057f63`  
 **Scope:** evidence selection, ranking, allocation constraints, comparison summaries, and evaluator coverage.  
 **Dataset inspection:** the supplied HackerRank December 2026 SQLite dataset, kept outside this repository.
 
@@ -72,7 +72,7 @@ Regression coverage verifies all three objective directions, equal-score tie-bre
 
 ## Verified baseline
 
-- GitHub Actions passed the current 36-test suite across Python 3.10, 3.11, and 3.12 at source commit `eb50da8e27e4926cb7726eec8cb3565cd49a69b9` (workflow run [50622746513](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622746513)).
+- GitHub Actions passed the current 36-test suite across Python 3.10, 3.11, and 3.12 at source commit `cbabe0f816ca985390cb58359c582c72ec6fed77` (workflow run [50622947958](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622947958)).
 - Historical full dataset run on source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`: 26 unit tests passed; 500/500 cases passed; 37/37 worked-sample allocations matched. This dataset-backed result has not been reproduced against the current source.
 - The dataset-backed inspection in this follow-up confirmed the report uniqueness constraints and the ad-limit row distributions stated above.
 - The full dataset run and database inspection were local; the challenge dataset is not included in this repository.
