@@ -263,10 +263,13 @@ def plan(request, db, root):
         if len(arms) > 1:
             findings, varied, held_fixed = [], [], []
             arm_outcome_statuses = {}
+            arm_secondary_statuses = {}
             for arm_id, arm_rows in arms.items():
                 arm_spend = arm_outcomes = arm_num = arm_den = 0
                 arm_confirmed_reports = 0
+                arm_secondary_confirmed_reports = 0
                 arm_missing = arm_pending = False
+                arm_secondary_missing = arm_secondary_pending = False
                 for test_row in arm_rows:
                     delivery = delivery_map.get(test_row["delivery_id"])
                     if not delivery:
@@ -284,15 +287,32 @@ def plan(request, db, root):
                         arm_outcomes += int(outcome["count"])
                         arm_confirmed_reports += 1
                     secondary = db.secondary(delivery["delivery_id"], metric, cutoff)
-                    if secondary and secondary["numerator"] is not None and secondary["denominator"]:
+                    if not secondary:
+                        arm_secondary_missing = True
+                    elif secondary["numerator"] is None or not secondary["denominator"]:
+                        if secondary.get("settles_on") and secondary["settles_on"] > cutoff:
+                            arm_secondary_pending = True
+                        else:
+                            arm_secondary_missing = True
+                    else:
                         arm_num += int(secondary["numerator"])
                         arm_den += int(secondary["denominator"])
+                        arm_secondary_confirmed_reports += 1
                 arm_status = outcome_status(arm_missing, arm_pending, arm_confirmed_reports)
                 arm_outcome_statuses[arm_id] = arm_status
+                secondary_status = outcome_status(
+                    arm_secondary_missing, arm_secondary_pending,
+                    arm_secondary_confirmed_reports,
+                )
+                arm_secondary_statuses[arm_id] = secondary_status
                 cost = "n/a" if not arm_outcomes else format(arm_spend / arm_outcomes, ".2f")
                 outcome_text = (str(arm_outcomes) if arm_status == "confirmed" else
                                 arm_status + " (confirmed=" + str(arm_outcomes) + ")")
-                secondary_text = "n/a" if not arm_den else format(100 * arm_num / arm_den, ".2f") + "%"
+                secondary_text = (
+                    format(100 * arm_num / arm_den, ".2f") + "%"
+                    if secondary_status == "confirmed"
+                    else secondary_status + " (available_denominator=" + str(arm_den) + ")"
+                )
                 findings.append(str(arm_id) + ": spend=" + format(arm_spend, ".2f") +
                                 ", outcomes=" + outcome_text + ", cost/outcome=" + cost +
                                 ", " + metric + "=" + secondary_text + ".")
@@ -300,6 +320,7 @@ def plan(request, db, root):
                 held_fixed.append(arm_rows[0]["held_fixed"])
             comparisons.append({"status": "analyzed", "comparison_id": test_id,
                                 "arms": list(arms), "outcome_statuses": arm_outcome_statuses,
+                                "secondary_statuses": arm_secondary_statuses,
                                 "varied": list(dict.fromkeys(varied)),
                                 "held_fixed": list(dict.fromkeys(held_fixed)),
                                 "finding": " ".join(findings)})

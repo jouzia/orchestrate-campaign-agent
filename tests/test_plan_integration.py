@@ -296,6 +296,61 @@ class PlanIntegrationTests(unittest.TestCase):
         )
         self.assertIn("outcomes=partial_window (confirmed=0)", comparison["finding"])
 
+    def test_ab_secondary_summary_distinguishes_partial_pending_and_confirmed(self):
+        db = evidence_store([
+            ("ad_1", 20.0, 4),
+            ("ad_1", 20.0, 3),
+            ("ad_2", 20.0, 5),
+            ("ad_3", 20.0, 5),
+        ])
+        db._secondary.pop("delivery_1")
+        db._secondary["delivery_2"] = {
+            "numerator": None, "denominator": 0,
+            "settles_on": "2026-12-10", "report_id": "secondary_pending",
+        }
+        db.comparisons = lambda delivery_ids, cutoff: [
+            {
+                "comparison_id": "comparison_secondary",
+                "arm_id": "arm_partial",
+                "delivery_id": "delivery_0",
+                "changed_element": "control",
+                "held_fixed": "audience and placement",
+            },
+            {
+                "comparison_id": "comparison_secondary",
+                "arm_id": "arm_partial",
+                "delivery_id": "delivery_1",
+                "changed_element": "control",
+                "held_fixed": "audience and placement",
+            },
+            {
+                "comparison_id": "comparison_secondary",
+                "arm_id": "arm_pending",
+                "delivery_id": "delivery_2",
+                "changed_element": "variant A",
+                "held_fixed": "audience and placement",
+            },
+            {
+                "comparison_id": "comparison_secondary",
+                "arm_id": "arm_confirmed",
+                "delivery_id": "delivery_3",
+                "changed_element": "variant B",
+                "held_fixed": "audience and placement",
+            },
+        ]
+        result = plan(request(), db, ROOT)
+        comparison = json.loads(result["comparisons_json"])[0]
+        self.assertEqual(
+            comparison["secondary_statuses"],
+            {
+                "arm_partial": "partial_window",
+                "arm_pending": "pending",
+                "arm_confirmed": "confirmed",
+            },
+        )
+        self.assertIn("partial_window (available_denominator=100)", comparison["finding"])
+        self.assertIn("pending (available_denominator=0)", comparison["finding"])
+
     def test_shared_cap_is_enforced_across_different_scopes(self):
         limits = {
             "ad_1": [{"limit_id": "limit_1", "max_spend_usd": 30.0,
