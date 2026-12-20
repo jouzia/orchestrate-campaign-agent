@@ -75,6 +75,26 @@ def evidence_store(ad_specs, limits=None):
 
 
 class PlanIntegrationTests(unittest.TestCase):
+    def test_plan_ranks_by_objective_before_spending_budget(self):
+        db = evidence_store([
+            ("ad_1", 10.0, 5),
+            ("ad_2", 100.0, 20),
+        ])
+        volume_result = plan(
+            request(objective="max_confirmed_outcomes", budget=100.0), db, ROOT
+        )
+        cost_result = plan(
+            request(objective="cost_per_outcome", budget=100.0), db, ROOT
+        )
+        self.assertEqual(
+            json.loads(volume_result["allocations_json"])[0]["ad_variant_id"],
+            "ad_2",
+        )
+        self.assertEqual(
+            json.loads(cost_result["allocations_json"])[0]["ad_variant_id"],
+            "ad_1",
+        )
+
     def test_shared_cap_limits_combined_ad_allocations(self):
         db = evidence_store([
             ("ad_1", 100.0, 20),
