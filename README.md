@@ -33,9 +33,10 @@ See `DATASET_NOTICE.md` before redistributing challenge materials. The dataset a
 - `code/agent.py` — planning and decision logic
 - `code/tools.py` — SQLite evidence access
 - `code/evaluation/main.py` — output, evidence, budget, and spend-constraint audit
+- `code/evaluation/evaluation_helpers.py` — independent full-budget fundability checks
 - `tests/` — unit and end-to-end planner regression tests
 - `.github/workflows/validate.yml` — Python 3.10–3.12 CI
 
-The latest documented full-dataset run independently reproduced **500/500 case checks** and **37/37 worked-sample allocation matches** against the historical source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`. The current 36-test suite passed GitHub Actions on Python 3.10, 3.11, and 3.12 at commit `cbabe0f816ca985390cb58359c582c72ec6fed77` ([workflow run 50622947958](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622947958)); the dataset-backed baseline has not yet been rerun against the current commit. See [VALIDATION.md](VALIDATION.md) for the exact scope and limitations, and [AUDIT.md](AUDIT.md) for reviewed edge cases and follow-up hardening items. The challenge dataset is not included, so a fresh dataset-backed run requires obtaining it separately.
+The latest documented full-dataset run independently reproduced **500/500 case checks** and **37/37 worked-sample allocation matches** against the historical source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`. The current 42-test suite passed GitHub Actions on Python 3.10, 3.11, and 3.12 at commit `1c5107c2df06d6d889bdb34d08fd879945542e21` ([workflow run 50623324626](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50623324626)); the dataset-backed baseline has not yet been rerun against the current commit. See [VALIDATION.md](VALIDATION.md) for the exact scope and limitations, and [AUDIT.md](AUDIT.md) for reviewed edge cases and follow-up hardening items. The challenge dataset is not included, so a fresh dataset-backed run requires obtaining it separately.
 
 The MIT license applies only to original solution code. Upstream challenge datasets, specifications, media, and trademarks remain subject to their own terms.

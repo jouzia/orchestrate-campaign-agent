@@ -2,12 +2,12 @@
 
 ## Continuous integration
 
-GitHub Actions compiles the Python source and runs **36 tests** on Python 3.10, 3.11, and 3.12. The suite covers JSON serialization, evidence-state classification, threshold boundaries, invalid operators, dated contribution parsing, whole-outcome reservation projections, allocation-cap arithmetic, and objective-specific ranking direction. Ranking regressions cover deterministic ad/scope tie-breaks, independence from candidate input order, and end-to-end planner selection for both outcome-volume and cost-per-outcome objectives. A/B comparison regressions cover confirmed zero-outcome reports, missing versus pending outcomes, and partial, pending, confirmed, and unavailable secondary evidence, plus suppression of cost ratios when outcome evidence is incomplete. Integration tests also exercise shared-ad caps across multiple scopes, multiple ads competing for one scope cap, exact decimal-cent cap boundaries, independent scope/ad caps, full-budget reservation selection, the rule that pending secondary evidence cannot be funded, confirmed zero outcomes versus missing evidence, and future-dated contribution terms.
+GitHub Actions compiles the Python source and runs **42 tests** on Python 3.10, 3.11, and 3.12. The suite covers JSON serialization, evidence-state classification, threshold boundaries, invalid operators, dated contribution parsing, whole-outcome reservation projections, allocation-cap arithmetic, and objective-specific ranking direction. Ranking regressions cover deterministic ad/scope tie-breaks, independence from candidate input order, and end-to-end planner selection for both outcome-volume and cost-per-outcome objectives. A/B comparison regressions cover confirmed zero-outcome reports, missing versus pending outcomes, and partial, pending, confirmed, and unavailable secondary evidence, plus suppression of cost ratios when outcome evidence is incomplete. Integration tests also exercise shared-ad caps across multiple scopes, multiple ads competing for one scope cap, exact decimal-cent cap boundaries, independent scope/ad caps, full-budget reservation selection, the rule that pending secondary evidence cannot be funded, confirmed zero outcomes versus missing evidence, and future-dated contribution terms. Evaluator-helper tests verify that an unallocated full-budget alternative is considered fundable only when campaign membership, scope eligibility, scope/ad/shared caps, outcome evidence, and the secondary guardrail all permit the full booking.
 
 The latest CI run for the current regression-test commit completed successfully on all three Python versions:
 
-- Source commit: `cbabe0f816ca985390cb58359c582c72ec6fed77`
-- Workflow run: [GitHub Actions run 50622947958](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622947958)
+- Source commit: `1c5107c2df06d6d889bdb34d08fd879945542e21`
+- Workflow run: [GitHub Actions run 50623324626](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622947958)
 
 ## Dataset-backed validation
 
@@ -26,6 +26,7 @@ It checks:
 - Scope caps, latest effective/reported ad-specific caps, and explicit shared-ad caps.
 - Objective-consistent ordering of funded placements.
 - The one-booking/full-budget and positive-net-contribution requirements for full-budget alternatives.
+- Whether any unallocated full-budget alternative could actually fit campaign membership, scope eligibility, and all applicable scope, ad-specific, and shared-ad caps.
 - Allocation and unallocated-budget agreement with all supplied worked examples.
 
 ## Latest independently reproduced full run
