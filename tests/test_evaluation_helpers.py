@@ -47,6 +47,13 @@ class EvaluationHelperTests(unittest.TestCase):
             [metric()], 100.0, self.scopes, low_ad, [], None, self.ads
         ))
 
+    def test_caps_equal_to_full_budget_are_sufficient(self):
+        scopes = {"scope_1": dict(self.scopes["scope_1"], max_spend_usd=100.0)}
+        ad_caps = {("scope_1", "ad_1"): 100.0}
+        self.assertTrue(has_fundable_full_budget_alternative(
+            [metric()], 100.0, scopes, ad_caps, ["ad_1"], 100.0, self.ads
+        ))
+
     def test_shared_cap_only_blocks_ads_covered_by_that_cap(self):
         self.assertFalse(has_fundable_full_budget_alternative(
             [metric()], 100.0, self.scopes, self.ad_caps,
