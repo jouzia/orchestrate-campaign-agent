@@ -2,12 +2,12 @@
 
 ## Continuous integration
 
-GitHub Actions compiles the Python source and runs **30 tests** on Python 3.10, 3.11, and 3.12. The suite covers JSON serialization, evidence-state classification, threshold boundaries, invalid operators, dated contribution parsing, whole-outcome reservation projections, and allocation-cap arithmetic. Integration tests exercise shared-ad caps across multiple scopes, multiple ads competing for one scope cap, exact decimal-cent cap boundaries, independent scope/ad caps, full-budget reservation selection, the rule that pending secondary evidence cannot be funded, confirmed zero outcomes versus missing evidence, and future-dated contribution terms.
+GitHub Actions compiles the Python source and runs **34 tests** on Python 3.10, 3.11, and 3.12. The suite covers JSON serialization, evidence-state classification, threshold boundaries, invalid operators, dated contribution parsing, whole-outcome reservation projections, allocation-cap arithmetic, and objective-specific ranking direction. Ranking regressions cover deterministic ad/scope tie-breaks, independence from candidate input order, and end-to-end planner selection for both outcome-volume and cost-per-outcome objectives. Integration tests also exercise shared-ad caps across multiple scopes, multiple ads competing for one scope cap, exact decimal-cent cap boundaries, independent scope/ad caps, full-budget reservation selection, the rule that pending secondary evidence cannot be funded, confirmed zero outcomes versus missing evidence, and future-dated contribution terms.
 
 The latest CI run for the current regression-test commit completed successfully on all three Python versions:
 
-- Source commit: `e1bf33823ac0493584c257f8c5a12d0e3253b0b7`
-- Workflow run: [GitHub Actions run 50617786674](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50617786674)
+- Source commit: `2ca3398918ba90f50b3a27ba2e717f81c90defc9`
+- Workflow run: [GitHub Actions run 50622446833](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622446833)
 
 ## Dataset-backed validation
 
@@ -30,12 +30,12 @@ It checks:
 
 ## Latest independently reproduced full run
 
-The complete dataset-backed validation was independently rerun against the exact historical source commit listed below. This is a local dataset-backed baseline, separate from the current unit-test CI workflow. The current commit adds three allocation regression tests; the full challenge dataset has not yet been rerun against that commit.
+The complete dataset-backed validation was independently rerun against the exact historical source commit listed below. This is a local dataset-backed baseline, separate from the current unit-test CI workflow. Subsequent regression hardening has added objective-aware ranking and allocation tests; the full challenge dataset has not yet been rerun against the current commit.
 
 ```text
 Source commit:       387f1162ac67ab458e416fd13e2fb4cc8a02f0cd
 Command:             make validate
-Unit tests:          30 passed
+Unit tests:          26 passed
 Full dataset:        coverage=True; passed=500/500
 Worked samples:      sample_agreement=37/37
 Generated output:    500 plans
