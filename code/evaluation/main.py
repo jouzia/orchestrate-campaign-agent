@@ -239,7 +239,7 @@ report = root / "code" / "evaluation" / "evaluation.md"
 with report.open("w", encoding="utf-8") as handle:
     handle.write("# Full-run evaluation\n\n")
     handle.write(f"- Scored requests: {len(requests)}; output rows: {len(outputs)}; exact case coverage: **{coverage}**.\n")
-    handle.write(f"- Cases passing JSON, budget, scope eligibility, campaign-ad, evidence, dated ad-cap, and shared-cap checks: **{passed}/{len(verdicts)}**.\n")
+    handle.write(f"- Cases passing JSON, budget, scope eligibility, campaign-ad, evidence, dated ad-cap, shared-cap, and full-budget fundability checks: **{passed}/{len(verdicts)}**.\n")
     handle.write(f"- Supplied worked-sample allocation regression: **{sample_matches}/{len(sample_requests)}** exact matches.\n")
     handle.write("- Automated checks are deterministic consistency checks; they do not adjudicate every natural-language rationale or creative interpretation.\n\n")
     handle.write("## Case verdicts\n\n")
