@@ -7,7 +7,7 @@ GitHub Actions compiles the Python source and runs **45 tests** on Python 3.10, 
 The latest CI run for the current regression-test commit completed successfully on all three Python versions:
 
 - Source commit: `9bc4284d363e8bc198cfc2d2b67c84410e11a97e`
-- Workflow run: [GitHub Actions run CI for `9bc4284d363e8bc198cfc2d2b67c84410e11a97e` (pending)](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50623620958)
+- Workflow run: [GitHub Actions run 50648876498](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50623620958)
 
 ### Unsupported objective values are rejected
 
