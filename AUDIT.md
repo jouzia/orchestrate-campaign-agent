@@ -1,7 +1,7 @@
 # Technical audit: allocation and evidence edge cases
 
 **Reviewed branch:** `main`  
-**Reviewed source:** `7c26a8312e7f40c28b3c8ec2092854d632057f63`  
+**Reviewed source:** `5e3e03cf3eaefaf40d3caf45f03bff45d6a593cd`  
 **Scope:** evidence selection, ranking, allocation constraints, comparison summaries, and evaluator coverage.  
 **Dataset inspection:** the supplied HackerRank December 2026 SQLite dataset, kept outside this repository.
 

@@ -7,7 +7,7 @@ GitHub Actions compiles the Python source and runs **42 tests** on Python 3.10, 
 The latest CI run for the current regression-test commit completed successfully on all three Python versions:
 
 - Source commit: `1c5107c2df06d6d889bdb34d08fd879945542e21`
-- Workflow run: [GitHub Actions run 50623324626](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622947958)
+- Workflow run: [GitHub Actions run 50623324626](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50623324626)
 
 ## Dataset-backed validation
 
@@ -31,7 +31,7 @@ It checks:
 
 ## Latest independently reproduced full run
 
-The complete dataset-backed validation was independently rerun against the exact historical source commit listed below. This is a local dataset-backed baseline, separate from the current unit-test CI workflow. Subsequent regression hardening has added objective-aware ranking and allocation tests; the full challenge dataset has not yet been rerun against the current commit.
+The complete dataset-backed validation was independently rerun against the exact historical source commit listed below. This is a local dataset-backed baseline, separate from the current unit-test CI workflow. Subsequent regression hardening has added objective-aware ranking, A/B evidence-reporting, and cap-aware evaluator tests; the full challenge dataset has not yet been rerun against the current commit.
 
 ```text
 Source commit:       387f1162ac67ab458e416fd13e2fb4cc8a02f0cd
