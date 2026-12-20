@@ -63,8 +63,10 @@ class EvaluationHelperTests(unittest.TestCase):
         pending["primary"]["status"] = "pending"
         guardrail = metric()
         guardrail["secondary"]["meets_limit"] = False
+        non_campaign = metric(ad_id="ad_2")
         self.assertFalse(has_fundable_full_budget_alternative(
-            [pending, guardrail], 100.0, self.scopes, self.ad_caps, [], None, self.ads
+            [pending, guardrail, non_campaign], 100.0,
+            self.scopes, self.ad_caps, [], None, self.ads
         ))
 
     def test_shared_cap_parser_uses_latest_effective_date_not_future_terms(self):
