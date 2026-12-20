@@ -7,7 +7,7 @@
 
 ## Executive result
 
-No planner allocation defect was demonstrated by the independently reproduced historical 500-case dataset run (500/500 cases and 37/37 worked samples) or by the current 42-test CI suite. A false-positive condition in the evaluator's full-budget no-allocation check was identified and corrected. The full dataset result remains tied to its historical source commit; it has not been rerun against the current source. A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
+No planner allocation defect was demonstrated by the independently reproduced historical 500-case dataset run (500/500 cases and 37/37 worked samples) or by the current 43-test CI suite. A false-positive condition in the evaluator's full-budget no-allocation check was identified and corrected. The full dataset result remains tied to its historical source commit; it has not been rerun against the current source. A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
 
 - Same-day duplicate outcome/secondary reports for the same delivery and metric are prevented by database uniqueness constraints.
 - No ad-limit record in the supplied dataset has a NULL monetary cap, so the capacity-only/newer-NULL-cap scenario does not occur.
@@ -78,13 +78,13 @@ Regression coverage verifies all three objective directions, equal-score tie-bre
 
 The evaluator now raises the “left budget unallocated” error only when at least one alternative has confirmed positive net contribution, qualifying outcomes, a passing secondary guardrail, campaign-ad membership, an eligible scope, and enough capacity under the scope, latest ad-specific, and shared-ad caps. Shared-cap parsing is centralized and applies the same cutoff-date rule as the planner.
 
-Pure-helper regression tests cover a fundable candidate, ineligible scopes, scope and ad caps, shared-cap membership, campaign-ad membership, invalid evidence/guardrails, and future-dated shared-cap terms.
+Pure-helper regression tests cover a fundable candidate, ineligible scopes, scope and ad caps, shared-cap membership, campaign-ad membership, invalid evidence/guardrails, exact full-budget cap boundaries, and future-dated shared-cap terms.
 
 **Scope:** this corrects independent validation logic; it does not change planner allocation decisions. The full challenge dataset has not yet been rerun against the current evaluator.
 
 ## Verified baseline
 
-- GitHub Actions passed the current 42-test suite across Python 3.10, 3.11, and 3.12 at source commit `1c5107c2df06d6d889bdb34d08fd879945542e21` (workflow run [50623324626](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50623324626)).
+- GitHub Actions passed the current 42-test suite across Python 3.10, 3.11, and 3.12 at source commit `7f227d47a36fd062ca59b81bef49d1dbe59098f2` (workflow run [50623521790](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50623521790)).
 - Historical full dataset run on source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`: 26 unit tests passed; 500/500 cases passed; 37/37 worked-sample allocations matched. This dataset-backed result has not been reproduced against the current source.
 - The dataset-backed inspection in this follow-up confirmed the report uniqueness constraints and the ad-limit row distributions stated above.
 - The full dataset run and database inspection were local; the challenge dataset is not included in this repository.
