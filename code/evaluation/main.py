@@ -1,10 +1,11 @@
 """Deterministic contract, evidence, and spend-constraint audit for the full run."""
 import csv
 import json
-import re
 import sqlite3
 import sys
 from pathlib import Path
+
+from evaluation_helpers import has_fundable_full_budget_alternative, parse_shared_cap
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
 
@@ -75,6 +76,9 @@ try:
         }
 
         full_budget = "full-budget alternatives" in request.get("question", "").lower()
+        shared_ids, shared_cap = parse_shared_cap(
+            request.get("question", ""), request["as_of"]
+        )
         if full_budget:
             if len(allocations) > 1:
                 errors.append("full-budget alternatives must fund at most one booking")
@@ -90,14 +94,39 @@ try:
                     errors.append("full-budget booking lacks positive calculated net contribution")
                 elif "projected_qualifying_outcomes" not in primary:
                     errors.append("full-budget booking is missing its calculation audit")
-            elif any(
-                isinstance(item.get("primary", {}).get("value"), (int, float))
-                and item["primary"]["value"] > 0
-                and item.get("secondary", {}).get("meets_limit") is True
-                and item.get("primary", {}).get("status") == "confirmed"
-                for item in metrics
-            ):
-                errors.append("left budget unallocated despite a positive eligible full-budget alternative")
+            else:
+                scope_rows = scope_db.execute(
+                    "SELECT * FROM case_scopes WHERE case_id=?", (case_id,)
+                ).fetchall()
+                scope_by_id = {item["scope_id"]: dict(item) for item in scope_rows}
+                ad_caps = {}
+                for item in metrics:
+                    if not isinstance(item, dict):
+                        continue
+                    key = (
+                        item.get("scope", {}).get("scope_id"),
+                        item.get("ad_variant_id"),
+                    )
+                    if key in ad_caps:
+                        continue
+                    latest_limit = limit_db.execute(
+                        "SELECT max_spend_usd FROM ad_limits "
+                        "WHERE scope_id=? AND ad_id=? AND effective_on<=? AND reported_on<=? "
+                        "ORDER BY effective_on DESC, reported_on DESC LIMIT 1",
+                        (key[0], key[1], request["as_of"], request["as_of"]),
+                    ).fetchone()
+                    ad_caps[key] = latest_limit["max_spend_usd"] if latest_limit else None
+                campaign_ad_ids = {
+                    item["ad_id"] for item in ads_db.execute(
+                        "SELECT ad_id FROM ads WHERE campaign_id=? AND ad_source='campaign'",
+                        (request["campaign_id"],),
+                    ).fetchall()
+                }
+                if has_fundable_full_budget_alternative(
+                    metrics, budget, scope_by_id, ad_caps,
+                    shared_ids, shared_cap, campaign_ad_ids,
+                ):
+                    errors.append("left budget unallocated despite a fundable full-budget alternative")
 
         scope_spend = {}
         ad_spend = {}
@@ -159,28 +188,13 @@ try:
             if ranked_values != expected:
                 errors.append("funded placements are not ordered by the requested objective")
 
-        shared = re.search(
-            r"shared cap covers ((?:ad_\d+)(?:\s+and\s+ad_\d+)*) together",
-            request.get("question", ""), re.I,
-        )
-        if shared:
-            shared_ids = re.findall(r"ad_\d+", shared.group(1), re.I)
-            dated_caps = [
-                (day, float(amount.replace(",", "")))
-                for day, amount in re.findall(
-                    r"(?:published and effective on )?(20\d{2}-\d{2}-\d{2})\s+(?:was|is)\s+\$([0-9,]+(?:\.[0-9]+)?)",
-                    request.get("question", ""), re.I,
-                )
-                if day <= request["as_of"]
-            ]
-            if dated_caps:
-                shared_cap = sorted(dated_caps)[-1][1]
-                used = sum(
-                    float(item["allocation_usd"])
-                    for item in allocations if item.get("ad_variant_id") in shared_ids
-                )
-                if used > shared_cap + 0.011:
-                    errors.append("shared ad cap exceeded")
+        if shared_cap is not None:
+            used = sum(
+                float(item["allocation_usd"])
+                for item in allocations if item.get("ad_variant_id") in shared_ids
+            )
+            if used > shared_cap + 0.011:
+                errors.append("shared ad cap exceeded")
 
         verdicts.append((case_id, errors))
 

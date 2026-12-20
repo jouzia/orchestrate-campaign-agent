@@ -1,0 +1,77 @@
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "code" / "evaluation"))
+
+from evaluation_helpers import has_fundable_full_budget_alternative, parse_shared_cap
+
+
+def metric(ad_id="ad_1", scope_id="scope_1", value=25.0):
+    return {
+        "ad_variant_id": ad_id,
+        "scope": {"scope_id": scope_id},
+        "qualifying_outcomes": 5,
+        "primary": {"status": "confirmed", "value": value},
+        "secondary": {"meets_limit": True},
+    }
+
+
+class EvaluationHelperTests(unittest.TestCase):
+    def setUp(self):
+        self.scopes = {
+            "scope_1": {"scope_id": "scope_1", "eligible": 1, "max_spend_usd": 150.0}
+        }
+        self.ad_caps = {("scope_1", "ad_1"): 120.0}
+        self.ads = {"ad_1"}
+
+    def test_positive_alternative_is_fundable_when_every_constraint_allows_budget(self):
+        self.assertTrue(has_fundable_full_budget_alternative(
+            [metric()], 100.0, self.scopes, self.ad_caps, [], None, self.ads
+        ))
+
+    def test_ineligible_scope_blocks_full_budget_alternative(self):
+        scopes = {"scope_1": dict(self.scopes["scope_1"], eligible=0)}
+        self.assertFalse(has_fundable_full_budget_alternative(
+            [metric()], 100.0, scopes, self.ad_caps, [], None, self.ads
+        ))
+
+    def test_scope_and_ad_caps_must_each_cover_full_budget(self):
+        low_scope = {"scope_1": dict(self.scopes["scope_1"], max_spend_usd=99.99)}
+        self.assertFalse(has_fundable_full_budget_alternative(
+            [metric()], 100.0, low_scope, self.ad_caps, [], None, self.ads
+        ))
+        low_ad = {("scope_1", "ad_1"): 99.99}
+        self.assertFalse(has_fundable_full_budget_alternative(
+            [metric()], 100.0, self.scopes, low_ad, [], None, self.ads
+        ))
+
+    def test_shared_cap_only_blocks_ads_covered_by_that_cap(self):
+        self.assertFalse(has_fundable_full_budget_alternative(
+            [metric()], 100.0, self.scopes, self.ad_caps,
+            ["ad_1", "ad_2"], 99.99, self.ads
+        ))
+        self.assertTrue(has_fundable_full_budget_alternative(
+            [metric(ad_id="ad_2")], 100.0, self.scopes,
+            {("scope_1", "ad_2"): 120.0}, ["ad_1", "ad_2"], 99.99,
+            {"ad_2"}
+        ))
+
+    def test_unconfirmed_or_guardrail_failing_metrics_are_not_fundable(self):
+        pending = metric()
+        pending["primary"]["status"] = "pending"
+        guardrail = metric()
+        guardrail["secondary"]["meets_limit"] = False
+        self.assertFalse(has_fundable_full_budget_alternative(
+            [pending, guardrail], 100.0, self.scopes, self.ad_caps, [], None, self.ads
+        ))
+
+    def test_shared_cap_parser_uses_latest_effective_date_not_future_terms(self):
+        ids, cap = parse_shared_cap(
+            "Shared cap covers ad_1 and ad_2 together. "
+            "2026-01-01 was $80. 2026-12-01 is $20. 2027-01-01 is $5.",
+            "2026-12-15",
+        )
+        self.assertEqual(ids, ["ad_1", "ad_2"])
+        self.assertEqual(cap, 20.0)
