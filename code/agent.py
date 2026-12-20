@@ -305,7 +305,12 @@ def plan(request, db, root):
                     arm_secondary_confirmed_reports,
                 )
                 arm_secondary_statuses[arm_id] = secondary_status
-                cost = "n/a" if not arm_outcomes else format(arm_spend / arm_outcomes, ".2f")
+                cost = (
+                    format(arm_spend / arm_outcomes, ".2f")
+                    if arm_status == "confirmed" and arm_outcomes
+                    else "n/a" if arm_status == "confirmed"
+                    else "n/a (" + arm_status + " outcomes)"
+                )
                 outcome_text = (str(arm_outcomes) if arm_status == "confirmed" else
                                 arm_status + " (confirmed=" + str(arm_outcomes) + ")")
                 secondary_text = (

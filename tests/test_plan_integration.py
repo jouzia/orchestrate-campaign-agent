@@ -305,6 +305,7 @@ class PlanIntegrationTests(unittest.TestCase):
             ("ad_4", 20.0, 5),
         ])
         db._secondary.pop("delivery_1")
+        db._outcomes.pop("delivery_1")
         db._secondary.pop("delivery_4")
         db._secondary["delivery_2"] = {
             "numerator": None, "denominator": 0,
@@ -358,6 +359,8 @@ class PlanIntegrationTests(unittest.TestCase):
                 "arm_unavailable": "unavailable",
             },
         )
+        self.assertIn("outcomes=partial_window (confirmed=4)", comparison["finding"])
+        self.assertIn("cost/outcome=n/a (partial_window outcomes)", comparison["finding"])
         self.assertIn("partial_window (available_denominator=100)", comparison["finding"])
         self.assertIn("pending (available_denominator=0)", comparison["finding"])
         self.assertIn("unavailable (available_denominator=0)", comparison["finding"])
