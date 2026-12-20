@@ -1,13 +1,13 @@
 # Technical audit: allocation and evidence edge cases
 
 **Reviewed branch:** `main`  
-**Reviewed source:** `43febb2a0a1a0d376f23e209d835eec22f66a7df`  
+**Reviewed source:** `9bc4284d363e8bc198cfc2d2b67c84410e11a97e`  
 **Scope:** evidence selection, ranking, allocation constraints, comparison summaries, and evaluator coverage.  
 **Dataset inspection:** the supplied HackerRank December 2026 SQLite dataset, kept outside this repository.
 
 ## Executive result
 
-No planner allocation defect was demonstrated by the independently reproduced historical 500-case dataset run (500/500 cases and 37/37 worked samples) or by the current 44-test CI suite. A false-positive condition in the evaluator's full-budget no-allocation check was identified and corrected. The full dataset result remains tied to its historical source commit; it has not been rerun against the current source. A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
+No planner allocation defect was demonstrated by the independently reproduced historical 500-case dataset run (500/500 cases and 37/37 worked samples) or by the current 45-test CI suite. A false-positive condition in the evaluator's full-budget no-allocation check was identified and corrected. The full dataset result remains tied to its historical source commit; it has not been rerun against the current source. A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
 
 - Same-day duplicate outcome/secondary reports for the same delivery and metric are prevented by database uniqueness constraints.
 - No ad-limit record in the supplied dataset has a NULL monetary cap, so the capacity-only/newer-NULL-cap scenario does not occur.
