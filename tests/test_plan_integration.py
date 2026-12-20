@@ -95,6 +95,22 @@ class PlanIntegrationTests(unittest.TestCase):
             "ad_1",
         )
 
+    def test_hold_budget_rationale_identifies_spend_cap_constraints(self):
+        limits = {
+            "ad_1": [{
+                "limit_id": "limit_zero",
+                "max_spend_usd": 0.0,
+                "remaining_capacity": 0.0,
+                "reason": "No approved spend capacity",
+            }]
+        }
+        db = evidence_store([("ad_1", 100.0, 20)], limits)
+        result = plan(request(), db, ROOT)
+        self.assertEqual(json.loads(result["allocations_json"]), [])
+        self.assertIn("requested objective", result["rationale"])
+        self.assertIn("spend-cap", result["rationale"])
+        self.assertIn("booking size", result["rationale"])
+
     def test_shared_cap_limits_combined_ad_allocations(self):
         db = evidence_store([
             ("ad_1", 100.0, 20),

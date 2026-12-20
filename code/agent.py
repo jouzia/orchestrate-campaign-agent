@@ -399,8 +399,15 @@ def plan(request, db, root):
         if ref["source_id"] not in seen:
             unique.append(ref)
             seen.add(ref["source_id"])
-    rationale = ("Allocate only to eligible placements with confirmed outcomes and a passing secondary guardrail."
-                 if allocations else "Hold budget: no placement has both confirmed qualifying outcomes and a passing secondary guardrail.")
+    rationale = (
+        "Fund placements in requested-objective order only when confirmed outcome evidence, "
+        "the secondary guardrail, scope eligibility, available budget, and all applicable "
+        "spend caps permit the allocation."
+        if allocations else
+        "Hold budget: no placement met the requested objective, confirmed-evidence, "
+        "eligibility, secondary-guardrail, available-budget, and applicable spend-cap "
+        "requirements for the requested booking size."
+    )
     return {"case_id": case_id, "allocations_json": js(allocations),
             "unallocated_budget_usd": format(remaining, ".2f"),
             "decision_metrics_json": js(metrics),
