@@ -296,7 +296,7 @@ class PlanIntegrationTests(unittest.TestCase):
         )
         self.assertIn("outcomes=partial_window (confirmed=0)", comparison["finding"])
 
-    def test_ab_secondary_summary_distinguishes_partial_pending_and_confirmed(self):
+    def test_ab_secondary_summary_distinguishes_all_evidence_states(self):
         db = evidence_store([
             ("ad_1", 20.0, 4),
             ("ad_1", 20.0, 3),
@@ -364,6 +364,8 @@ class PlanIntegrationTests(unittest.TestCase):
         self.assertIn("partial_window (available_denominator=100)", comparison["finding"])
         self.assertIn("pending (available_denominator=0)", comparison["finding"])
         self.assertIn("unavailable (available_denominator=0)", comparison["finding"])
+        self.assertIn("cost/outcome=4.00", comparison["finding"])
+        self.assertIn("refund_rate=5.00%", comparison["finding"])
 
     def test_shared_cap_is_enforced_across_different_scopes(self):
         limits = {
