@@ -78,6 +78,10 @@ class AdvancedDecisionTests(unittest.TestCase):
                 ranked = rank_candidates(candidates, objective)
                 self.assertEqual([row[1] for row in ranked], expected)
 
+    def test_unsupported_objective_is_rejected_instead_of_defaulting_to_cost_order(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported campaign objective"):
+            rank_candidates([(5, "ad_1", "scope_1", 100, 100)], "click_through_rate")
+
     def test_ranking_ties_are_broken_by_ad_then_scope(self):
         candidates = [
             (5, "ad_2", "scope_2", 100, 100),

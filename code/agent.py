@@ -68,7 +68,10 @@ def allocation_amount(remaining, ad_cap, scope_remaining, shared_remaining=None)
 
 
 def rank_candidates(candidates, objective):
-    """Rank placements by objective, with stable ad/scope tie-breaks."""
+    """Rank placements by a supported objective, with stable ad/scope tie-breaks."""
+    supported = {"max_confirmed_outcomes", "net_value", "cost_per_outcome"}
+    if objective not in supported:
+        raise ValueError("Unsupported campaign objective: " + str(objective))
     maximize = objective in ("max_confirmed_outcomes", "net_value")
     return sorted(
         candidates,
