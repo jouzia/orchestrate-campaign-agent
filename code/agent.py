@@ -67,6 +67,19 @@ def allocation_amount(remaining, ad_cap, scope_remaining, shared_remaining=None)
     return max(0.0, min(caps))
 
 
+def rank_candidates(candidates, objective):
+    """Rank placements by objective, with stable ad/scope tie-breaks."""
+    maximize = objective in ("max_confirmed_outcomes", "net_value")
+    return sorted(
+        candidates,
+        key=lambda candidate: (
+            -float(candidate[0]) if maximize else float(candidate[0]),
+            str(candidate[1]),
+            str(candidate[2]),
+        ),
+    )
+
+
 def plan(request, db, root):
     case_id, cutoff = request["case_id"], request["as_of"]
     event, metric = request["success_event"], request["secondary_metric"]
@@ -211,11 +224,10 @@ def plan(request, db, root):
                              "; capacity=" + str(limit_row["remaining_capacity"])})
             scope_cap = float(scope["max_spend_usd"]) if scope["max_spend_usd"] is not None else budget
             score = value if value is not None else (outcomes / spend if spend else 0)
-            rank = -score if objective in ("max_confirmed_outcomes", "net_value") else score
-            candidates.append((rank, ad_id, sid, cap, scope_cap))
+            candidates.append((score, ad_id, sid, cap, scope_cap))
             refs.append({"source_id": ad_id, "detail": str(ad.get("brand", "")) + " campaign ad."})
 
-    candidates.sort()
+    candidates = rank_candidates(candidates, objective)
     allocations, remaining, used_scopes = [], budget, {}
     shared_remaining = shared_cap
     if full_budget:

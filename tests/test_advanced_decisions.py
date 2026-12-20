@@ -10,6 +10,7 @@ from agent import (
     contributions,
     full_budget_projection,
     outcome_status,
+    rank_candidates,
     secondary_passes,
 )
 
@@ -61,6 +62,43 @@ class AdvancedDecisionTests(unittest.TestCase):
     def test_complete_zero_is_a_confirmed_measurement(self):
         self.assertEqual(outcome_status(False, False, 0), "confirmed")
 
+
+    def test_objective_ranking_uses_correct_direction(self):
+        candidates = [
+            (4, "ad_1", "scope_1", 100, 100),
+            (9, "ad_2", "scope_1", 100, 100),
+            (6, "ad_3", "scope_1", 100, 100),
+        ]
+        for objective, expected in (
+            ("max_confirmed_outcomes", ["ad_2", "ad_3", "ad_1"]),
+            ("net_value", ["ad_2", "ad_3", "ad_1"]),
+            ("cost_per_outcome", ["ad_1", "ad_3", "ad_2"]),
+        ):
+            with self.subTest(objective=objective):
+                ranked = rank_candidates(candidates, objective)
+                self.assertEqual([row[1] for row in ranked], expected)
+
+    def test_ranking_ties_are_broken_by_ad_then_scope(self):
+        candidates = [
+            (5, "ad_2", "scope_2", 100, 100),
+            (5, "ad_1", "scope_2", 100, 100),
+            (5, "ad_1", "scope_1", 100, 100),
+        ]
+        ranked = rank_candidates(candidates, "max_confirmed_outcomes")
+        self.assertEqual(
+            [(row[1], row[2]) for row in ranked],
+            [("ad_1", "scope_1"), ("ad_1", "scope_2"), ("ad_2", "scope_2")],
+        )
+
+    def test_ranking_is_independent_of_candidate_input_order(self):
+        candidates = [
+            (3, "ad_3", "scope_1", 100, 100),
+            (8, "ad_2", "scope_1", 100, 100),
+            (5, "ad_1", "scope_1", 100, 100),
+        ]
+        forward = rank_candidates(candidates, "net_value")
+        reverse = rank_candidates(list(reversed(candidates)), "net_value")
+        self.assertEqual(forward, reverse)
 
 if __name__ == "__main__":
     unittest.main()
