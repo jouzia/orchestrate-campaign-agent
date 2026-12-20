@@ -50,7 +50,7 @@ Thus the proposed “newer NULL cap hides an older monetary cap” case does not
 
 **Resolved:** each arm classifies outcome evidence as `confirmed`, `pending`, `partial_window`, or `unavailable`. The classifier now counts confirmed reports rather than summing outcome values, so a confirmed zero-outcome report remains valid evidence; when it is paired with a missing report, the arm is correctly marked `partial_window`.
 
-Secondary guardrail evidence is classified independently and exposed through a `secondary_statuses` map. Partial, pending, and unavailable secondary evidence is no longer rendered as though the available denominator represented a complete confirmed rate. Finding text labels the status and available denominator.
+Secondary guardrail evidence is classified independently and exposed through a `secondary_statuses` map. Partial, pending, and unavailable secondary evidence is no longer rendered as though the available denominator represented a complete confirmed rate. Finding text labels the status and available denominator. Cost-per-outcome ratios are shown only for arms with confirmed outcome evidence; incomplete outcome windows are explicitly marked as unsuitable for a confirmed ratio.
 
 Regression tests cover missing versus pending outcomes, confirmed zero outcomes combined with missing reports, and partial, pending, confirmed, and unavailable secondary evidence.
 
