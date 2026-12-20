@@ -237,5 +237,76 @@ class PlanIntegrationTests(unittest.TestCase):
         self.assertIn("outcomes=unavailable (confirmed=0)", comparison["finding"])
         self.assertIn("outcomes=pending (confirmed=0)", comparison["finding"])
 
+
+    def test_shared_cap_is_enforced_across_different_scopes(self):
+        limits = {
+            "ad_1": [{"limit_id": "limit_1", "max_spend_usd": 30.0,
+                      "remaining_capacity": None, "reason": "Ad cap"}],
+            "ad_2": [{"limit_id": "limit_2", "max_spend_usd": 30.0,
+                      "remaining_capacity": None, "reason": "Ad cap"}],
+        }
+        db = evidence_store([("ad_1", 100.0, 20), ("ad_2", 100.0, 10)], limits)
+        db.scopes = lambda case_id: [
+            {"scope_id": "scope_1", "eligible": 1, "max_spend_usd": 200.0},
+            {"scope_id": "scope_2", "eligible": 1, "max_spend_usd": 200.0},
+        ]
+        scoped_rows = [
+            {"delivery_id": "delivery_0", "ad_id": "ad_1",
+             "scope_id": "scope_1", "spend_usd": 100.0},
+            {"delivery_id": "delivery_1", "ad_id": "ad_2",
+             "scope_id": "scope_2", "spend_usd": 100.0},
+        ]
+        db.deliveries = lambda scope_id, ad_id, cutoff: [
+            row for row in scoped_rows
+            if row["scope_id"] == scope_id and row["ad_id"] == ad_id
+        ]
+
+        result = plan(
+            request("A shared cap covers ad_1 and ad_2 together. "
+                    "Published and effective on 2026-01-01 was $50."),
+            db, ROOT,
+        )
+        allocations = json.loads(result["allocations_json"])
+        self.assertEqual(
+            [(row["ad_variant_id"], row["scope"]["scope_id"], row["allocation_usd"])
+             for row in allocations],
+            [("ad_1", "scope_1", 30.0), ("ad_2", "scope_2", 20.0)],
+        )
+        self.assertEqual(float(result["unallocated_budget_usd"]), 50.0)
+
+    def test_multiple_ads_compete_for_one_scope_cap(self):
+        limits = {
+            "ad_1": [{"limit_id": "limit_1", "max_spend_usd": 40.0,
+                      "remaining_capacity": None, "reason": "Ad cap"}],
+            "ad_2": [{"limit_id": "limit_2", "max_spend_usd": 40.0,
+                      "remaining_capacity": None, "reason": "Ad cap"}],
+        }
+        db = evidence_store([("ad_1", 100.0, 20), ("ad_2", 100.0, 10)], limits)
+        db.scopes = lambda case_id: [
+            {"scope_id": "scope_1", "eligible": 1, "max_spend_usd": 55.0}
+        ]
+        result = plan(request(), db, ROOT)
+        allocations = json.loads(result["allocations_json"])
+        self.assertEqual(
+            [(row["ad_variant_id"], row["allocation_usd"]) for row in allocations],
+            [("ad_1", 40.0), ("ad_2", 15.0)],
+        )
+        self.assertEqual(float(result["unallocated_budget_usd"]), 45.0)
+
+    def test_allocation_respects_exact_decimal_cent_cap(self):
+        limits = {
+            "ad_1": [{"limit_id": "limit_1", "max_spend_usd": 12.34,
+                      "remaining_capacity": None, "reason": "Cent-boundary cap"}],
+        }
+        db = evidence_store([("ad_1", 100.0, 20)], limits)
+        db.scopes = lambda case_id: [
+            {"scope_id": "scope_1", "eligible": 1, "max_spend_usd": 12.34}
+        ]
+        result = plan(request(budget=50.0), db, ROOT)
+        allocations = json.loads(result["allocations_json"])
+        self.assertEqual(len(allocations), 1)
+        self.assertEqual(allocations[0]["allocation_usd"], 12.34)
+        self.assertEqual(float(result["unallocated_budget_usd"]), 37.66)
+
 if __name__ == "__main__":
     unittest.main()
