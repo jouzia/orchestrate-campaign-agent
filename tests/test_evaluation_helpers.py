@@ -54,7 +54,7 @@ class EvaluationHelperTests(unittest.TestCase):
         ))
         self.assertTrue(has_fundable_full_budget_alternative(
             [metric(ad_id="ad_2")], 100.0, self.scopes,
-            {("scope_1", "ad_2"): 120.0}, ["ad_1", "ad_2"], 99.99,
+            {("scope_1", "ad_2"): 120.0}, ["ad_1"], 99.99,
             {"ad_2"}
         ))
 
