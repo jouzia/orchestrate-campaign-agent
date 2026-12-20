@@ -1,13 +1,13 @@
 # Technical audit: allocation and evidence edge cases
 
 **Reviewed branch:** `main`  
-**Reviewed source:** `5e3e03cf3eaefaf40d3caf45f03bff45d6a593cd`  
+**Reviewed source:** `43febb2a0a1a0d376f23e209d835eec22f66a7df`  
 **Scope:** evidence selection, ranking, allocation constraints, comparison summaries, and evaluator coverage.  
 **Dataset inspection:** the supplied HackerRank December 2026 SQLite dataset, kept outside this repository.
 
 ## Executive result
 
-No planner allocation defect was demonstrated by the independently reproduced historical 500-case dataset run (500/500 cases and 37/37 worked samples) or by the current 43-test CI suite. A false-positive condition in the evaluator's full-budget no-allocation check was identified and corrected. The full dataset result remains tied to its historical source commit; it has not been rerun against the current source. A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
+No planner allocation defect was demonstrated by the independently reproduced historical 500-case dataset run (500/500 cases and 37/37 worked samples) or by the current 44-test CI suite. A false-positive condition in the evaluator's full-budget no-allocation check was identified and corrected. The full dataset result remains tied to its historical source commit; it has not been rerun against the current source. A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
 
 - Same-day duplicate outcome/secondary reports for the same delivery and metric are prevented by database uniqueness constraints.
 - No ad-limit record in the supplied dataset has a NULL monetary cap, so the capacity-only/newer-NULL-cap scenario does not occur.
@@ -82,9 +82,19 @@ Pure-helper regression tests cover a fundable candidate, ineligible scopes, scop
 
 **Scope:** this corrects independent validation logic; it does not change planner allocation decisions. The full challenge dataset has not yet been rerun against the current evaluator.
 
+### 7. Hold-budget rationales now identify the relevant constraint classes
+
+**Location:** `code/agent.py`, final rationale construction.
+
+**Resolved:** the previous no-allocation rationale said that no placement had both confirmed outcomes and a passing secondary guardrail. That was incomplete when valid evidence existed but eligibility, available budget, objective value, or spend caps prevented funding. The revised rationale identifies the requested objective, evidence, eligibility, secondary guardrail, available budget, applicable spend caps, and requested booking size as the conditions that must all be satisfied.
+
+An integration regression test uses confirmed outcomes and a passing guardrail with a zero ad cap, verifies that no allocation is made, and checks that the hold-budget rationale explicitly identifies spend-cap and booking-size constraints.
+
+**Scope:** this improves explanation text only; it does not change candidate selection or allocation amounts.
+
 ## Verified baseline
 
-- GitHub Actions passed the current 42-test suite across Python 3.10, 3.11, and 3.12 at source commit `7f227d47a36fd062ca59b81bef49d1dbe59098f2` (workflow run [50623521790](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50623521790)).
+- GitHub Actions passed the current 42-test suite across Python 3.10, 3.11, and 3.12 at source commit `43febb2a0a1a0d376f23e209d835eec22f66a7df` (workflow run [50623620958](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50623620958)).
 - Historical full dataset run on source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`: 26 unit tests passed; 500/500 cases passed; 37/37 worked-sample allocations matched. This dataset-backed result has not been reproduced against the current source.
 - The dataset-backed inspection in this follow-up confirmed the report uniqueness constraints and the ad-limit row distributions stated above.
 - The full dataset run and database inspection were local; the challenge dataset is not included in this repository.
