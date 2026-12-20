@@ -258,6 +258,44 @@ class PlanIntegrationTests(unittest.TestCase):
         self.assertIn("outcomes=pending (confirmed=0)", comparison["finding"])
 
 
+    def test_ab_zero_outcome_report_counts_as_confirmed_evidence(self):
+        db = evidence_store([
+            ("ad_1", 50.0, 0),
+            ("ad_1", 50.0, 5),
+            ("ad_2", 50.0, 5),
+        ])
+        db._outcomes.pop("delivery_1")
+        db.comparisons = lambda delivery_ids, cutoff: [
+            {
+                "comparison_id": "comparison_zero",
+                "arm_id": "arm_partial",
+                "delivery_id": "delivery_0",
+                "changed_element": "control",
+                "held_fixed": "audience and placement",
+            },
+            {
+                "comparison_id": "comparison_zero",
+                "arm_id": "arm_partial",
+                "delivery_id": "delivery_1",
+                "changed_element": "control",
+                "held_fixed": "audience and placement",
+            },
+            {
+                "comparison_id": "comparison_zero",
+                "arm_id": "arm_confirmed",
+                "delivery_id": "delivery_2",
+                "changed_element": "treatment",
+                "held_fixed": "audience and placement",
+            },
+        ]
+        result = plan(request(), db, ROOT)
+        comparison = json.loads(result["comparisons_json"])[0]
+        self.assertEqual(
+            comparison["outcome_statuses"],
+            {"arm_partial": "partial_window", "arm_confirmed": "confirmed"},
+        )
+        self.assertIn("outcomes=partial_window (confirmed=0)", comparison["finding"])
+
     def test_shared_cap_is_enforced_across_different_scopes(self):
         limits = {
             "ad_1": [{"limit_id": "limit_1", "max_spend_usd": 30.0,

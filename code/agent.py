@@ -265,6 +265,7 @@ def plan(request, db, root):
             arm_outcome_statuses = {}
             for arm_id, arm_rows in arms.items():
                 arm_spend = arm_outcomes = arm_num = arm_den = 0
+                arm_confirmed_reports = 0
                 arm_missing = arm_pending = False
                 for test_row in arm_rows:
                     delivery = delivery_map.get(test_row["delivery_id"])
@@ -281,11 +282,12 @@ def plan(request, db, root):
                             arm_missing = True
                     else:
                         arm_outcomes += int(outcome["count"])
+                        arm_confirmed_reports += 1
                     secondary = db.secondary(delivery["delivery_id"], metric, cutoff)
                     if secondary and secondary["numerator"] is not None and secondary["denominator"]:
                         arm_num += int(secondary["numerator"])
                         arm_den += int(secondary["denominator"])
-                arm_status = outcome_status(arm_missing, arm_pending, arm_outcomes)
+                arm_status = outcome_status(arm_missing, arm_pending, arm_confirmed_reports)
                 arm_outcome_statuses[arm_id] = arm_status
                 cost = "n/a" if not arm_outcomes else format(arm_spend / arm_outcomes, ".2f")
                 outcome_text = (str(arm_outcomes) if arm_status == "confirmed" else
