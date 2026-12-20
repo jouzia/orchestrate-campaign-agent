@@ -1,13 +1,13 @@
 # Technical audit: allocation and evidence edge cases
 
 **Reviewed branch:** `main`  
-**Reviewed source:** `2ca3398918ba90f50b3a27ba2e717f81c90defc9`  
+**Reviewed source:** `64bbf094c036ed17fdcff583afb1be39aaabfdb9`  
 **Scope:** evidence selection, ranking, allocation constraints, comparison summaries, and evaluator coverage.  
 **Dataset inspection:** the supplied HackerRank December 2026 SQLite dataset, kept outside this repository.
 
 ## Executive result
 
-No allocation defect was demonstrated by the independently reproduced historical 500-case dataset run (500/500 cases and 37/37 worked samples) or by the current 34-test CI suite. The full dataset result remains tied to its historical source commit; it has not been rerun against the current source. A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
+No allocation defect was demonstrated by the independently reproduced historical 500-case dataset run (500/500 cases and 37/37 worked samples) or by the current 36-test CI suite. The full dataset result remains tied to its historical source commit; it has not been rerun against the current source. A follow-up inspection of the actual SQLite schemas and records narrowed two findings from possible edge cases to **unobserved in the supplied dataset**:
 
 - Same-day duplicate outcome/secondary reports for the same delivery and metric are prevented by database uniqueness constraints.
 - No ad-limit record in the supplied dataset has a NULL monetary cap, so the capacity-only/newer-NULL-cap scenario does not occur.
@@ -44,13 +44,15 @@ Thus the proposed “newer NULL cap hides an older monetary cap” case does not
 
 **Decision:** no planner/evaluator change. If a future dataset includes NULL monetary caps, the source contract must specify whether NULL means “no cap,” “unchanged,” or “not specified” before selecting a carry-forward or replacement rule. Any resulting behavior change must be made consistently in planner and evaluator.
 
-### 3. A/B comparison summaries now distinguish missing and pending outcomes
+### 3. A/B comparison summaries preserve outcome and secondary-evidence states
 
 **Location:** `code/agent.py`, completed comparison aggregation.
 
-**Resolved:** each arm now classifies its outcome evidence with the same `confirmed`, `pending`, `partial_window`, or `unavailable` states used by the primary evidence path. The structured comparison includes an `outcome_statuses` map, and the finding text labels non-confirmed counts explicitly rather than calling all of them `pending/partial`.
+**Resolved:** each arm classifies outcome evidence as `confirmed`, `pending`, `partial_window`, or `unavailable`. The classifier now counts confirmed reports rather than summing outcome values, so a confirmed zero-outcome report remains valid evidence; when it is paired with a missing report, the arm is correctly marked `partial_window`.
 
-A new integration regression test supplies one arm with a missing report and another with an unsettled report. It asserts `unavailable` and `pending` respectively.
+Secondary guardrail evidence is classified independently and exposed through a `secondary_statuses` map. Partial, pending, and unavailable secondary evidence is no longer rendered as though the available denominator represented a complete confirmed rate. Finding text labels the status and available denominator.
+
+Regression tests cover missing versus pending outcomes, confirmed zero outcomes combined with missing reports, and partial, pending, confirmed, and unavailable secondary evidence.
 
 **Scope:** this changes comparison reporting only. It does not change candidate eligibility, ranking, spend caps, or allocation amounts.
 
@@ -70,7 +72,7 @@ Regression coverage verifies all three objective directions, equal-score tie-bre
 
 ## Verified baseline
 
-- GitHub Actions passed the current 34-test suite across Python 3.10, 3.11, and 3.12 at source commit `2ca3398918ba90f50b3a27ba2e717f81c90defc9` (workflow run [50622446833](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622446833)).
+- GitHub Actions passed the current 36-test suite across Python 3.10, 3.11, and 3.12 at source commit `eb50da8e27e4926cb7726eec8cb3565cd49a69b9` (workflow run [50622746513](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622746513)).
 - Historical full dataset run on source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`: 26 unit tests passed; 500/500 cases passed; 37/37 worked-sample allocations matched. This dataset-backed result has not been reproduced against the current source.
 - The dataset-backed inspection in this follow-up confirmed the report uniqueness constraints and the ad-limit row distributions stated above.
 - The full dataset run and database inspection were local; the challenge dataset is not included in this repository.
