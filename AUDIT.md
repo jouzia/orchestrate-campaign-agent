@@ -54,7 +54,7 @@ A new integration regression test supplies one arm with a missing report and ano
 
 **Scope:** this changes comparison reporting only. It does not change candidate eligibility, ranking, spend caps, or allocation amounts.
 
-### 4. Regression coverage should include boundary combinations
+### 4. Allocation boundary combinations
 
 The integration tests cover a shared cap, a full-budget booking, independent ad/scope caps, partial outcome evidence, missing-versus-pending A/B outcomes, future-dated terms, incentive wording, pending secondary evidence, a shared cap spanning multiple scopes, multiple ads competing for one scope cap, and exact decimal-cent boundaries. The first three allocation-boundary gaps identified in the earlier audit are now covered. Remaining tests should target same-day duplicate reports only if a supported input schema can actually contain them, and newer NULL monetary caps only after NULL/carry-forward semantics are specified.
 
@@ -77,4 +77,4 @@ Regression coverage verifies all three objective directions, equal-score tie-bre
 
 ## Audit decision
 
-**No production allocation logic changed.** The two data-selection concerns were not present in the supplied dataset. The A/B reporting ambiguity was fixed and covered by a regression test without changing funding decisions. The remaining boundary tests are hardening opportunities, not demonstrated defects.
+**No allocation-cap or eligibility rules changed.** The ranking refactor makes the existing score direction and lexical tie-break behavior explicit; it preserves the prior tuple-sort ordering. The two data-selection concerns were not present in the supplied dataset. The A/B reporting ambiguity was fixed and covered by a regression test without changing funding decisions.

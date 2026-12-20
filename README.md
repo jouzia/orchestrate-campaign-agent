@@ -33,7 +33,7 @@ See `DATASET_NOTICE.md` before redistributing challenge materials. The dataset a
 - `code/agent.py` — planning and decision logic
 - `code/tools.py` — SQLite evidence access
 - `code/evaluation/main.py` — output, evidence, budget, and spend-constraint audit
-- `tests/` — focused decision-helper regression tests
+- `tests/` — unit and end-to-end planner regression tests
 - `.github/workflows/validate.yml` — Python 3.10–3.12 CI
 
 The latest documented full-dataset run independently reproduced **500/500 case checks** and **37/37 worked-sample allocation matches** against the historical source commit `387f1162ac67ab458e416fd13e2fb4cc8a02f0cd`. The current 34-test suite passed GitHub Actions on Python 3.10, 3.11, and 3.12 at commit `2ca3398918ba90f50b3a27ba2e717f81c90defc9` ([workflow run 50622446833](https://github.com/jouzia/orchestrate-campaign-agent/actions/runs/50622446833)); the dataset-backed baseline has not yet been rerun against the current commit. See [VALIDATION.md](VALIDATION.md) for the exact scope and limitations, and [AUDIT.md](AUDIT.md) for reviewed edge cases and follow-up hardening items. The challenge dataset is not included, so a fresh dataset-backed run requires obtaining it separately.
