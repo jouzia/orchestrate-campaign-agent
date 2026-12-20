@@ -302,8 +302,10 @@ class PlanIntegrationTests(unittest.TestCase):
             ("ad_1", 20.0, 3),
             ("ad_2", 20.0, 5),
             ("ad_3", 20.0, 5),
+            ("ad_4", 20.0, 5),
         ])
         db._secondary.pop("delivery_1")
+        db._secondary.pop("delivery_4")
         db._secondary["delivery_2"] = {
             "numerator": None, "denominator": 0,
             "settles_on": "2026-12-10", "report_id": "secondary_pending",
@@ -337,6 +339,13 @@ class PlanIntegrationTests(unittest.TestCase):
                 "changed_element": "variant B",
                 "held_fixed": "audience and placement",
             },
+            {
+                "comparison_id": "comparison_secondary",
+                "arm_id": "arm_unavailable",
+                "delivery_id": "delivery_4",
+                "changed_element": "variant C",
+                "held_fixed": "audience and placement",
+            },
         ]
         result = plan(request(), db, ROOT)
         comparison = json.loads(result["comparisons_json"])[0]
@@ -346,10 +355,12 @@ class PlanIntegrationTests(unittest.TestCase):
                 "arm_partial": "partial_window",
                 "arm_pending": "pending",
                 "arm_confirmed": "confirmed",
+                "arm_unavailable": "unavailable",
             },
         )
         self.assertIn("partial_window (available_denominator=100)", comparison["finding"])
         self.assertIn("pending (available_denominator=0)", comparison["finding"])
+        self.assertIn("unavailable (available_denominator=0)", comparison["finding"])
 
     def test_shared_cap_is_enforced_across_different_scopes(self):
         limits = {
