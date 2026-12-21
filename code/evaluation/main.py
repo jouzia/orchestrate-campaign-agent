@@ -1,6 +1,7 @@
 """Deterministic contract, evidence, and spend-constraint audit for the full run."""
 import csv
 import json
+import math
 import sqlite3
 import sys
 from pathlib import Path
@@ -65,14 +66,27 @@ try:
 
         try:
             unallocated = float(row["unallocated_budget_usd"])
-            allocated_total = sum(float(item["allocation_usd"]) for item in allocations)
             budget = float(request["budget_usd"])
-            if abs(allocated_total + unallocated - budget) > 0.011:
+            amounts = []
+            for item in allocations:
+                if not isinstance(item, dict):
+                    errors.append("allocation entries must be JSON objects")
+                    continue
+                amount = float(item["allocation_usd"])
+                if not math.isfinite(amount):
+                    errors.append("allocation amounts must be finite numbers")
+                    continue
+                if amount <= 0:
+                    errors.append("allocation must be positive")
+                amounts.append(amount)
+            if not math.isfinite(unallocated) or not math.isfinite(budget):
+                errors.append("budget and unallocated amounts must be finite numbers")
+            allocated_total = sum(amounts)
+            if (math.isfinite(unallocated) and math.isfinite(budget)
+                    and abs(allocated_total + unallocated - budget) > 0.011):
                 errors.append("budget does not reconcile")
-            if unallocated < -0.001:
+            if math.isfinite(unallocated) and unallocated < -0.001:
                 errors.append("negative unallocated budget")
-            if any(float(item["allocation_usd"]) <= 0 for item in allocations):
-                errors.append("allocation must be positive")
         except (KeyError, TypeError, ValueError):
             errors.append("allocation amounts are invalid")
             unallocated = 0.0
