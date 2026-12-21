@@ -5,7 +5,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "code" / "evaluation"))
 
-from evaluation_helpers import has_fundable_full_budget_alternative, parse_shared_cap
+from evaluation_helpers import (
+    SUPPORTED_OBJECTIVES,
+    has_fundable_full_budget_alternative,
+    objective_order_is_valid,
+    parse_shared_cap,
+)
 
 
 def metric(ad_id="ad_1", scope_id="scope_1", value=25.0):
@@ -75,6 +80,21 @@ class EvaluationHelperTests(unittest.TestCase):
             [pending, guardrail, non_campaign], 100.0,
             self.scopes, self.ad_caps, [], None, self.ads
         ))
+
+    def test_evaluator_exposes_only_supported_objectives(self):
+        self.assertEqual(
+            SUPPORTED_OBJECTIVES,
+            {"max_confirmed_outcomes", "net_value", "cost_per_outcome"},
+        )
+
+    def test_objective_order_validation_uses_correct_direction(self):
+        self.assertTrue(objective_order_is_valid([12, 8, 3], "max_confirmed_outcomes"))
+        self.assertTrue(objective_order_is_valid([12, 8, 3], "net_value"))
+        self.assertTrue(objective_order_is_valid([3, 8, 12], "cost_per_outcome"))
+        self.assertFalse(objective_order_is_valid([3, 8, 12], "net_value"))
+
+    def test_evaluator_rejects_unsupported_objectives(self):
+        self.assertFalse(objective_order_is_valid([1, 2], "click_through_rate"))
 
     def test_shared_cap_parser_uses_latest_effective_date_not_future_terms(self):
         ids, cap = parse_shared_cap(

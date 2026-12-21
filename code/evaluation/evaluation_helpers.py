@@ -58,3 +58,20 @@ def has_fundable_full_budget_alternative(
             continue
         return True
     return False
+
+SUPPORTED_OBJECTIVES = frozenset({
+    "max_confirmed_outcomes",
+    "net_value",
+    "cost_per_outcome",
+})
+
+
+def objective_order_is_valid(values, objective):
+    """Check funded metric values follow a supported objective's sort direction."""
+    if objective not in SUPPORTED_OBJECTIVES:
+        return False
+    expected = sorted(
+        values,
+        reverse=objective in ("max_confirmed_outcomes", "net_value"),
+    )
+    return values == expected

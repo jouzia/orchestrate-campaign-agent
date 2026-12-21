@@ -5,7 +5,12 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from evaluation_helpers import has_fundable_full_budget_alternative, parse_shared_cap
+from evaluation_helpers import (
+    SUPPORTED_OBJECTIVES,
+    has_fundable_full_budget_alternative,
+    objective_order_is_valid,
+    parse_shared_cap,
+)
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
 
@@ -174,18 +179,16 @@ try:
                 errors.append(str(ad_id) + "/" + str(scope_id) + " ad-specific cap exceeded")
 
         objective = request["objective"]
+        if objective not in SUPPORTED_OBJECTIVES:
+            errors.append("unsupported campaign objective: " + str(objective))
         ranked_values = []
         for allocation in allocations:
             key = (allocation.get("ad_variant_id"), allocation.get("scope", {}).get("scope_id"))
             metric = metric_map.get(key)
             if metric and metric.get("primary", {}).get("value") is not None:
                 ranked_values.append(float(metric["primary"]["value"]))
-        if len(ranked_values) > 1:
-            expected = sorted(
-                ranked_values,
-                reverse=objective in ("max_confirmed_outcomes", "net_value"),
-            )
-            if ranked_values != expected:
+        if objective in SUPPORTED_OBJECTIVES and len(ranked_values) > 1:
+            if not objective_order_is_valid(ranked_values, objective):
                 errors.append("funded placements are not ordered by the requested objective")
 
         if shared_cap is not None:
