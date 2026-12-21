@@ -10,6 +10,7 @@ from agent import (
     contributions,
     full_budget_projection,
     outcome_status,
+    parse_shared_cap,
     rank_candidates,
     secondary_passes,
 )
@@ -24,6 +25,21 @@ class AdvancedDecisionTests(unittest.TestCase):
         self.assertEqual(terms, {"ad_101": 9.2})
         self.assertEqual(effective, "2026-07-01")
         self.assertTrue(credits_included)
+
+    def test_shared_cap_parser_selects_latest_effective_cap(self):
+        ids, cap = parse_shared_cap(
+            "Shared cap covers ad_1 and ad_2 together. "
+            "2026-01-01 was $80. 2026-12-01 is $20. 2027-01-01 is $5.",
+            "2026-12-15",
+        )
+        self.assertEqual(ids, ["ad_1", "ad_2"])
+        self.assertEqual(cap, 20.0)
+
+    def test_shared_cap_parser_ignores_dated_amounts_without_shared_cap(self):
+        self.assertEqual(
+            parse_shared_cap("2026-01-01 was $80.", "2026-12-15"),
+            ([], None),
+        )
 
     def test_full_budget_projection_floors_whole_outcomes(self):
         projected, net = full_budget_projection(135, 20, 100, 9.2, 1.2)

@@ -3,13 +3,15 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "code"))
 sys.path.insert(0, str(ROOT / "code" / "evaluation"))
+
+from agent import parse_shared_cap
 
 from evaluation_helpers import (
     SUPPORTED_OBJECTIVES,
     has_fundable_full_budget_alternative,
     objective_order_is_valid,
-    parse_shared_cap,
 )
 
 

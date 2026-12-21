@@ -9,8 +9,10 @@ from evaluation_helpers import (
     SUPPORTED_OBJECTIVES,
     has_fundable_full_budget_alternative,
     objective_order_is_valid,
-    parse_shared_cap,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from agent import parse_shared_cap
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
 
