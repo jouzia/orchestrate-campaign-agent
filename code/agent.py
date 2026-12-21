@@ -86,16 +86,16 @@ def rank_candidates(candidates, objective):
 def parse_shared_cap(question, cutoff):
     """Return shared ad IDs and the latest shared cap effective by cutoff."""
     match = re.search(
-        r"shared cap covers ((?:ad_\\d+)(?:\\s+and\\s+ad_\\d+)*) together",
+        r"shared cap covers ((?:ad_\d+)(?:\s+and\s+ad_\d+)*) together",
         question, re.I,
     )
     if not match:
         return [], None
-    shared_ids = re.findall(r"ad_\\d+", match.group(1), re.I)
+    shared_ids = re.findall(r"ad_\d+", match.group(1), re.I)
     dated_caps = [
         (day, float(amount.replace(",", "")))
         for day, amount in re.findall(
-            r"(?:published and effective on )?(20\\d{2}-\\d{2}-\\d{2})\\s+(?:was|is)\\s+\\$([0-9,]+(?:\\.[0-9]+)?)",
+            r"(?:published and effective on )?(20\d{2}-\d{2}-\d{2})\s+(?:was|is)\s+\$([0-9,]+(?:\.[0-9]+)?)",
             question, re.I,
         )
         if day <= cutoff
@@ -118,16 +118,7 @@ def plan(request, db, root):
     ads = {row["ad_id"]: row for row in db.ads(request["campaign_id"])}
     refs.append({"source_id": case_id, "detail": "Decision cutoff " + cutoff +
                  "; objective " + objective + "; event " + event + "."})
-    shared_ids, shared_cap = [], None
-    shared_match = re.search(r"shared cap covers ((?:ad_\d+)(?:\s+and\s+ad_\d+)*) together", question, re.I)
-    if shared_match:
-        shared_ids = re.findall(r"ad_\d+", shared_match.group(1), re.I)
-        dated_caps = [(day, float(amount.replace(",", ""))) for day, amount in re.findall(
-            r"(?:published and effective on )?(20\d{2}-\d{2}-\d{2})\s+(?:was|is)\s+\$([0-9,]+(?:\.[0-9]+)?)",
-            question, re.I
-        ) if day <= cutoff]
-        if dated_caps:
-            shared_cap = sorted(dated_caps)[-1][1]
+    shared_ids, shared_cap = parse_shared_cap(question, cutoff)
     for scope in scopes:
         sid = scope["scope_id"]
         refs.append({"source_id": sid, "detail": "Scope eligibility and cap: " +
