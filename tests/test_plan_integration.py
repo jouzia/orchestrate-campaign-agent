@@ -453,5 +453,21 @@ class PlanIntegrationTests(unittest.TestCase):
         self.assertEqual(allocations[0]["allocation_usd"], 12.34)
         self.assertEqual(float(result["unallocated_budget_usd"]), 37.66)
 
+    def test_fractional_cent_cap_is_rounded_down_not_overrun(self):
+        limits = {
+            "ad_1": [{"limit_id": "limit_1", "max_spend_usd": 12.345,
+                      "remaining_capacity": None, "reason": "Fractional-cent cap"}],
+        }
+        db = evidence_store([("ad_1", 100.0, 20)], limits)
+        db.scopes = lambda case_id: [
+            {"scope_id": "scope_1", "eligible": 1, "max_spend_usd": 12.345}
+        ]
+        result = plan(request(budget=50.0), db, ROOT)
+        allocations = json.loads(result["allocations_json"])
+        self.assertEqual(len(allocations), 1)
+        self.assertEqual(allocations[0]["allocation_usd"], 12.34)
+        self.assertLessEqual(allocations[0]["allocation_usd"], 12.345)
+        self.assertEqual(float(result["unallocated_budget_usd"]), 37.66)
+
 if __name__ == "__main__":
     unittest.main()

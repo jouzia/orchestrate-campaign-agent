@@ -257,10 +257,12 @@ def plan(request, db, root):
         for _, ad_id, sid, ad_cap, scope_cap in candidates:
             scope_left = scope_cap - used_scopes.get(sid, 0)
             shared_left = shared_remaining if ad_id in shared_ids else None
-            amount = allocation_amount(remaining, ad_cap, scope_left, shared_left)
+            raw_amount = allocation_amount(remaining, ad_cap, scope_left, shared_left)
+            # Currency allocations must never round upward beyond an evidence-backed cap.
+            amount = math.floor(raw_amount * 100 + 1e-9) / 100
             if amount > 0:
                 allocations.append({"ad_variant_id": ad_id, "scope": {"scope_id": sid},
-                                    "allocation_usd": round(amount, 2)})
+                                    "allocation_usd": amount})
                 remaining = round(remaining - amount, 2)
                 used_scopes[sid] = used_scopes.get(sid, 0) + amount
                 if shared_left is not None:
