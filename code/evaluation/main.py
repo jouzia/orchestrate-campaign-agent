@@ -10,6 +10,8 @@ from evaluation_helpers import (
     SUPPORTED_OBJECTIVES,
     has_fundable_full_budget_alternative,
     objective_order_is_valid,
+    normalize_allocations,
+    index_decision_metrics,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -58,8 +60,12 @@ try:
             verdicts.append((case_id, ["missing output row"]))
             continue
 
-        allocations = parse_array(row, "allocations_json", errors)
+        raw_allocations = parse_array(row, "allocations_json", errors)
+        allocations, allocation_errors = normalize_allocations(raw_allocations)
+        errors.extend(allocation_errors)
         metrics = parse_array(row, "decision_metrics_json", errors)
+        metric_map, metric_errors = index_decision_metrics(metrics)
+        errors.extend(metric_errors)
         parse_array(row, "creative_recommendations_json", errors)
         parse_array(row, "comparisons_json", errors)
         parse_array(row, "evidence_refs_json", errors)
@@ -67,18 +73,7 @@ try:
         try:
             unallocated = float(row["unallocated_budget_usd"])
             budget = float(request["budget_usd"])
-            amounts = []
-            for item in allocations:
-                if not isinstance(item, dict):
-                    errors.append("allocation entries must be JSON objects")
-                    continue
-                amount = float(item["allocation_usd"])
-                if not math.isfinite(amount):
-                    errors.append("allocation amounts must be finite numbers")
-                    continue
-                if amount <= 0:
-                    errors.append("allocation must be positive")
-                amounts.append(amount)
+            amounts = [item["allocation_usd"] for item in allocations]
             if not math.isfinite(unallocated) or not math.isfinite(budget):
                 errors.append("budget and unallocated amounts must be finite numbers")
             allocated_total = sum(amounts)
@@ -90,11 +85,6 @@ try:
         except (KeyError, TypeError, ValueError):
             errors.append("allocation amounts are invalid")
             unallocated = 0.0
-
-        metric_map = {
-            (item.get("ad_variant_id"), item.get("scope", {}).get("scope_id")): item
-            for item in metrics if isinstance(item, dict)
-        }
 
         full_budget = "full-budget alternatives" in request.get("question", "").lower()
         shared_ids, shared_cap = parse_shared_cap(

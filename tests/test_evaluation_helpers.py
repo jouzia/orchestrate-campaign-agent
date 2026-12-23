@@ -12,6 +12,8 @@ from evaluation_helpers import (
     SUPPORTED_OBJECTIVES,
     has_fundable_full_budget_alternative,
     objective_order_is_valid,
+    normalize_allocations,
+    index_decision_metrics,
 )
 
 

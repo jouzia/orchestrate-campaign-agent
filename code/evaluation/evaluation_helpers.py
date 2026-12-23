@@ -55,3 +55,68 @@ def objective_order_is_valid(values, objective):
         reverse=objective in ("max_confirmed_outcomes", "net_value"),
     )
     return values == expected
+
+import math
+
+
+def normalize_allocations(items):
+    """Return structurally safe allocation records and validation errors."""
+    normalized, errors, seen = [], [], set()
+    for index, item in enumerate(items):
+        prefix = "allocation[" + str(index) + "]"
+        if not isinstance(item, dict):
+            errors.append(prefix + " must be a JSON object")
+            continue
+        ad_id = item.get("ad_variant_id")
+        scope = item.get("scope")
+        scope_id = scope.get("scope_id") if isinstance(scope, dict) else None
+        if not isinstance(ad_id, str) or not ad_id:
+            errors.append(prefix + " has an invalid ad_variant_id")
+            continue
+        if not isinstance(scope_id, str) or not scope_id:
+            errors.append(prefix + " has an invalid scope.scope_id")
+            continue
+        try:
+            amount = float(item["allocation_usd"])
+        except (KeyError, TypeError, ValueError):
+            errors.append(prefix + " has an invalid allocation_usd")
+            continue
+        if not math.isfinite(amount):
+            errors.append(prefix + " allocation_usd must be finite")
+            continue
+        if amount <= 0:
+            errors.append(prefix + " allocation_usd must be positive")
+        key = (ad_id, scope_id)
+        if key in seen:
+            errors.append(prefix + " duplicates an ad/scope allocation")
+            continue
+        seen.add(key)
+        normalized.append({"ad_variant_id": ad_id, "scope": {"scope_id": scope_id},
+                           "allocation_usd": amount})
+    return normalized, errors
+
+
+def index_decision_metrics(items):
+    """Build a safe ad/scope metric index, rejecting malformed and duplicate rows."""
+    indexed, errors = {}, []
+    for index, item in enumerate(items):
+        prefix = "decision_metrics[" + str(index) + "]"
+        if not isinstance(item, dict):
+            errors.append(prefix + " must be a JSON object")
+            continue
+        ad_id = item.get("ad_variant_id")
+        scope = item.get("scope")
+        scope_id = scope.get("scope_id") if isinstance(scope, dict) else None
+        if not isinstance(ad_id, str) or not ad_id or not isinstance(scope_id, str) or not scope_id:
+            errors.append(prefix + " has an invalid ad/scope identity")
+            continue
+        primary, secondary = item.get("primary"), item.get("secondary")
+        if not isinstance(primary, dict) or not isinstance(secondary, dict):
+            errors.append(prefix + " must contain primary and secondary objects")
+            continue
+        key = (ad_id, scope_id)
+        if key in indexed:
+            errors.append(prefix + " duplicates an ad/scope metric")
+            continue
+        indexed[key] = item
+    return indexed, errors
