@@ -15,6 +15,7 @@ from evaluation_helpers import (
     normalize_allocations,
     index_decision_metrics,
     normalize_evidence_refs,
+    validate_evidence_source_ids,
 )
 
 
@@ -192,6 +193,20 @@ class EvaluationHelperTests(unittest.TestCase):
         indexed, errors = index_decision_metrics(malformed)
         self.assertEqual(indexed, {})
         self.assertEqual(len(errors), len(malformed))
+
+
+    def test_evidence_refs_must_resolve_to_known_source_ids(self):
+        refs = [
+            {"source_id": "ad_1", "detail": "Campaign ad."},
+            {"source_id": "report_1", "detail": "Outcome report."},
+            {"source_id": "unknown_1", "detail": "Unverified record."},
+        ]
+        errors = validate_evidence_source_ids(refs, {"ad_1", "report_1"})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("unknown_1", errors[0])
+
+    def test_evidence_refs_accept_empty_source_set_when_no_refs(self):
+        self.assertEqual(validate_evidence_source_ids([], set()), [])
 
 
 if __name__ == "__main__":

@@ -198,3 +198,16 @@ def normalize_evidence_refs(items, allocations):
         if scope_id not in referenced_ids:
             errors.append("allocation[" + str(index) + "] scope_id is missing from evidence_refs")
     return normalized, errors
+
+
+def validate_evidence_source_ids(items, valid_source_ids):
+    """Reject evidence references whose IDs do not resolve to source records."""
+    errors = []
+    valid_source_ids = set(valid_source_ids)
+    for index, item in enumerate(items):
+        source_id = item["source_id"]
+        if source_id not in valid_source_ids:
+            errors.append(
+                "evidence_refs[" + str(index) + "] source_id does not resolve: " + source_id
+            )
+    return errors

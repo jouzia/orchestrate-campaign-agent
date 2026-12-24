@@ -13,6 +13,7 @@ from evaluation_helpers import (
     normalize_allocations,
     index_decision_metrics,
     normalize_evidence_refs,
+    validate_evidence_source_ids,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -72,6 +73,24 @@ try:
         raw_evidence_refs = parse_array(row, "evidence_refs_json", errors)
         evidence_refs, evidence_errors = normalize_evidence_refs(raw_evidence_refs, allocations)
         errors.extend(evidence_errors)
+        valid_source_ids = {case_id}
+        source_queries = (
+            ("case_scopes", "scope_id"),
+            ("ads", "ad_id"),
+            ("outcome_reports", "report_id"),
+            ("secondary_reports", "report_id"),
+            ("ad_limits", "limit_id"),
+            ("ab_tests", "comparison_id"),
+            ("video_segment_metrics", "segment_report_id"),
+        )
+        for table, column in source_queries:
+            valid_source_ids.update(
+                str(source[0]) for source in scope_db.execute(
+                    "SELECT DISTINCT " + column + " FROM " + table
+                ).fetchall()
+                if source[0] is not None
+            )
+        errors.extend(validate_evidence_source_ids(evidence_refs, valid_source_ids))
 
         try:
             unallocated = float(row["unallocated_budget_usd"])
