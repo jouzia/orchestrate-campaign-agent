@@ -171,7 +171,7 @@ class EvaluationHelperTests(unittest.TestCase):
             {"source_id": "report_2", "detail": ""},
         ], allocations)
         self.assertEqual(refs, [{"source_id": "report_1", "detail": "Original report."}])
-        self.assertEqual(len(errors), 5)
+        self.assertEqual(len(errors), 6)
         self.assertTrue(any("ad_variant_id is missing" in error for error in errors))
         self.assertTrue(any("scope_id is missing" in error for error in errors))
 
