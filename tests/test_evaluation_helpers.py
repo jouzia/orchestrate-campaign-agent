@@ -25,7 +25,7 @@ def metric(ad_id="ad_1", scope_id="scope_1", value=25.0):
         "scope": {"scope_id": scope_id},
         "qualifying_outcomes": 5,
         "primary": {"status": "confirmed", "value": value},
-        "secondary": {"meets_limit": True},
+        "secondary": {"status": "confirmed", "meets_limit": True},
     }
 
 
