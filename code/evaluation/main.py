@@ -101,7 +101,7 @@ try:
                     chosen.get("ad_variant_id"), chosen.get("scope", {}).get("scope_id")
                 ))
                 primary = (chosen_metric or {}).get("primary", {})
-                if not isinstance(primary.get("value"), (int, float)) or primary["value"] <= 0:
+                if (not isinstance(primary.get("value"), (int, float))\n                        or isinstance(primary["value"], bool)\n                        or not math.isfinite(primary["value"])\n                        or primary["value"] <= 0):
                     errors.append("full-budget booking lacks positive calculated net contribution")
                 elif "projected_qualifying_outcomes" not in primary:
                     errors.append("full-budget booking is missing its calculation audit")

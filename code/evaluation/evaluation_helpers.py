@@ -1,4 +1,5 @@
 """Pure helpers for independent dataset-evaluation checks."""
+import math
 import re
 
 
@@ -6,38 +7,58 @@ def has_fundable_full_budget_alternative(
     metrics, budget, scope_by_id, ad_caps, shared_ids, shared_cap, campaign_ad_ids
 ):
     """Check whether any positive, eligible alternative can take the full booking."""
+    try:
+        budget = float(budget)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(budget) or budget <= 0:
+        return False
+
     for item in metrics:
         if not isinstance(item, dict):
             continue
         ad_id = item.get("ad_variant_id")
-        scope_id = item.get("scope", {}).get("scope_id")
-        primary = item.get("primary", {})
-        secondary = item.get("secondary", {})
+        scope = item.get("scope")
+        primary = item.get("primary")
+        secondary = item.get("secondary")
+        if not isinstance(scope, dict) or not isinstance(primary, dict) or not isinstance(secondary, dict):
+            continue
+        scope_id = scope.get("scope_id")
         value = primary.get("value")
-        if (ad_id not in campaign_ad_ids
+        outcomes = item.get("qualifying_outcomes")
+        if (not isinstance(ad_id, str) or not isinstance(scope_id, str)
+                or ad_id not in campaign_ad_ids
                 or primary.get("status") != "confirmed"
-                or not isinstance(value, (int, float))
-                or isinstance(value, bool)
-                or value <= 0
-                or not item.get("qualifying_outcomes")
+                or not isinstance(value, (int, float)) or isinstance(value, bool)
+                or not math.isfinite(value) or value <= 0
+                or not isinstance(outcomes, (int, float)) or isinstance(outcomes, bool)
+                or not math.isfinite(outcomes) or outcomes <= 0
                 or secondary.get("meets_limit") is not True):
             continue
 
-        scope = scope_by_id.get(scope_id)
-        if not scope or not scope.get("eligible"):
+        scope_row = scope_by_id.get(scope_id)
+        if not isinstance(scope_row, dict) or not scope_row.get("eligible"):
             continue
-        scope_cap = scope.get("max_spend_usd")
-        if scope_cap is not None and float(scope_cap) + 1e-9 < float(budget):
-            continue
-
-        ad_cap = ad_caps.get((scope_id, ad_id))
-        if ad_cap is not None and float(ad_cap) + 1e-9 < float(budget):
-            continue
-        if (ad_id in shared_ids and shared_cap is not None
-                and float(shared_cap) + 1e-9 < float(budget)):
+        scope_cap = scope_row.get("max_spend_usd")
+        try:
+            if scope_cap is not None and (
+                not math.isfinite(float(scope_cap)) or float(scope_cap) + 1e-9 < budget
+            ):
+                continue
+            ad_cap = ad_caps.get((scope_id, ad_id))
+            if ad_cap is not None and (
+                not math.isfinite(float(ad_cap)) or float(ad_cap) + 1e-9 < budget
+            ):
+                continue
+            if ad_id in shared_ids and shared_cap is not None and (
+                not math.isfinite(float(shared_cap)) or float(shared_cap) + 1e-9 < budget
+            ):
+                continue
+        except (TypeError, ValueError):
             continue
         return True
     return False
+
 
 SUPPORTED_OBJECTIVES = frozenset({
     "max_confirmed_outcomes",
@@ -50,13 +71,14 @@ def objective_order_is_valid(values, objective):
     """Check funded metric values follow a supported objective's sort direction."""
     if objective not in SUPPORTED_OBJECTIVES:
         return False
+    if any(not isinstance(value, (int, float)) or isinstance(value, bool)
+           or not math.isfinite(value) for value in values):
+        return False
     expected = sorted(
         values,
         reverse=objective in ("max_confirmed_outcomes", "net_value"),
     )
     return values == expected
-
-import math
 
 
 def normalize_allocations(items):
@@ -76,9 +98,13 @@ def normalize_allocations(items):
         if not isinstance(scope_id, str) or not scope_id:
             errors.append(prefix + " has an invalid scope.scope_id")
             continue
+        raw_amount = item.get("allocation_usd")
+        if isinstance(raw_amount, bool):
+            errors.append(prefix + " has an invalid allocation_usd")
+            continue
         try:
-            amount = float(item["allocation_usd"])
-        except (KeyError, TypeError, ValueError):
+            amount = float(raw_amount)
+        except (TypeError, ValueError):
             errors.append(prefix + " has an invalid allocation_usd")
             continue
         if not math.isfinite(amount):

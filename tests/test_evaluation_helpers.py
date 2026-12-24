@@ -85,6 +85,25 @@ class EvaluationHelperTests(unittest.TestCase):
             self.scopes, self.ad_caps, [], None, self.ads
         ))
 
+    def test_malformed_metric_shapes_do_not_crash_fundability_check(self):
+        malformed = [
+            {"ad_variant_id": "ad_1", "scope": None, "primary": {}, "secondary": {}},
+            {"ad_variant_id": "ad_1", "scope": {"scope_id": "scope_1"},
+             "primary": None, "secondary": {}},
+        ]
+        self.assertFalse(has_fundable_full_budget_alternative(
+            malformed, 100.0, self.scopes, self.ad_caps, [], None, self.ads
+        ))
+
+    def test_non_finite_or_boolean_metrics_are_not_fundable(self):
+        for value in (float("nan"), float("inf"), True):
+            self.assertFalse(has_fundable_full_budget_alternative(
+                [metric(value=value)], 100.0, self.scopes, self.ad_caps, [], None, self.ads
+            ))
+        self.assertFalse(has_fundable_full_budget_alternative(
+            [metric()], float("inf"), self.scopes, self.ad_caps, [], None, self.ads
+        ))
+
     def test_evaluator_exposes_only_supported_objectives(self):
         self.assertEqual(
             SUPPORTED_OBJECTIVES,
@@ -97,6 +116,11 @@ class EvaluationHelperTests(unittest.TestCase):
         self.assertTrue(objective_order_is_valid([3, 8, 12], "cost_per_outcome"))
         self.assertFalse(objective_order_is_valid([3, 8, 12], "net_value"))
 
+    def test_objective_order_rejects_non_finite_and_boolean_values(self):
+        self.assertFalse(objective_order_is_valid([10, float("nan")], "net_value"))
+        self.assertFalse(objective_order_is_valid([10, float("inf")], "net_value"))
+        self.assertFalse(objective_order_is_valid([10, True], "net_value"))
+
     def test_evaluator_rejects_unsupported_objectives(self):
         self.assertFalse(objective_order_is_valid([1, 2], "click_through_rate"))
 
@@ -108,3 +132,15 @@ class EvaluationHelperTests(unittest.TestCase):
         )
         self.assertEqual(ids, ["ad_1", "ad_2"])
         self.assertEqual(cap, 20.0)
+
+    def test_allocation_normalizer_rejects_boolean_amounts(self):
+        rows, errors = normalize_allocations([{
+            "ad_variant_id": "ad_1", "scope": {"scope_id": "scope_1"},
+            "allocation_usd": True,
+        }])
+        self.assertEqual(rows, [])
+        self.assertEqual(len(errors), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
