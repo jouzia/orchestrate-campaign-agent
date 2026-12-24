@@ -166,11 +166,12 @@ class EvaluationHelperTests(unittest.TestCase):
         refs, errors = normalize_evidence_refs([
             None,
             {"source_id": "", "detail": "Missing ID."},
-            {"source_id": "report_1", "detail": ""},
+            {"source_id": "report_1", "detail": "Original report."},
             {"source_id": "report_1", "detail": "Duplicate."},
+            {"source_id": "report_2", "detail": ""},
         ], allocations)
-        self.assertEqual(refs, [])
-        self.assertEqual(len(errors), 6)
+        self.assertEqual(refs, [{"source_id": "report_1", "detail": "Original report."}])
+        self.assertEqual(len(errors), 5)
         self.assertTrue(any("ad_variant_id is missing" in error for error in errors))
         self.assertTrue(any("scope_id is missing" in error for error in errors))
 
