@@ -140,6 +140,25 @@ def index_decision_metrics(items):
         if not isinstance(primary, dict) or not isinstance(secondary, dict):
             errors.append(prefix + " must contain primary and secondary objects")
             continue
+        primary_value = primary.get("value")
+        secondary_value = secondary.get("value")
+        outcomes = item.get("qualifying_outcomes")
+        meets_limit = secondary.get("meets_limit")
+        numeric_values_valid = all(
+            value is None or (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and math.isfinite(value)
+            )
+            for value in (primary_value, secondary_value, outcomes)
+        )
+        if (not numeric_values_valid or
+                (outcomes is not None and outcomes < 0) or
+                not isinstance(primary.get("status"), str) or
+                not isinstance(secondary.get("status"), str) or
+                meets_limit not in (True, False, None)):
+            errors.append(prefix + " contains invalid metric values or statuses")
+            continue
         key = (ad_id, scope_id)
         if key in indexed:
             errors.append(prefix + " duplicates an ad/scope metric")

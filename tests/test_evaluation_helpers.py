@@ -175,5 +175,20 @@ class EvaluationHelperTests(unittest.TestCase):
         self.assertTrue(any("scope_id is missing" in error for error in errors))
 
 
+    def test_metric_index_rejects_invalid_numeric_and_status_fields(self):
+        malformed = []
+        for value in ("not-a-number", True, float("nan"), float("inf")):
+            malformed.append(metric(value=value))
+        bad_secondary = metric()
+        bad_secondary["secondary"]["value"] = "invalid"
+        malformed.append(bad_secondary)
+        bad_status = metric()
+        bad_status["secondary"]["meets_limit"] = "yes"
+        malformed.append(bad_status)
+        indexed, errors = index_decision_metrics(malformed)
+        self.assertEqual(indexed, {})
+        self.assertEqual(len(errors), len(malformed))
+
+
 if __name__ == "__main__":
     unittest.main()
