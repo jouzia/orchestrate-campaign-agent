@@ -33,6 +33,7 @@ def has_fundable_full_budget_alternative(
                 or not math.isfinite(value) or value <= 0
                 or not isinstance(outcomes, (int, float)) or isinstance(outcomes, bool)
                 or not math.isfinite(outcomes) or outcomes <= 0
+                or secondary.get("status") != "confirmed"
                 or secondary.get("meets_limit") is not True):
             continue
 

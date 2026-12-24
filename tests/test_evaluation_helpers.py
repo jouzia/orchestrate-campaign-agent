@@ -209,5 +209,16 @@ class EvaluationHelperTests(unittest.TestCase):
         self.assertEqual(validate_evidence_source_ids([], set()), [])
 
 
+    def test_full_budget_alternative_requires_confirmed_secondary_measurement(self):
+        row = metric()
+        row["primary"].update({"status": "confirmed", "value": 12.0})
+        row["qualifying_outcomes"] = 2
+        row["secondary"].update({"status": "pending", "meets_limit": True})
+        self.assertFalse(has_fundable_full_budget_alternative(
+            [row], 50.0, {"scope_1": {"eligible": True, "max_spend_usd": 100.0}},
+            {("scope_1", "ad_1"): 100.0}, [], None, {"ad_1"}
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
