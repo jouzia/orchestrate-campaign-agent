@@ -73,31 +73,88 @@ try:
         raw_evidence_refs = parse_array(row, "evidence_refs_json", errors)
         evidence_refs, evidence_errors = normalize_evidence_refs(raw_evidence_refs, allocations)
         errors.extend(evidence_errors)
+        # Resolve evidence only within this case's campaign and cutoff.
+        # Global ID membership would allow a record from another case to validate a ref.
         valid_source_ids = {case_id}
-        source_queries = (
-            ("case_scopes", "scope_id"),
-            ("ads", "ad_id"),
-            ("outcome_reports", "report_id"),
-            ("secondary_reports", "report_id"),
-            ("ad_limits", "limit_id"),
-            ("ab_tests", "comparison_id"),
-            ("video_segment_metrics", "segment_report_id"),
+        scope_ids = {
+            str(source[0]) for source in scope_db.execute(
+                "SELECT DISTINCT scope_id FROM case_scopes WHERE case_id=?",
+                (case_id,),
+            ).fetchall() if source[0] is not None
+        }
+        campaign_ad_ids_for_case = {
+            str(source[0]) for source in ads_db.execute(
+                "SELECT DISTINCT ad_id FROM ads WHERE campaign_id=? AND ad_source='campaign'",
+                (request["campaign_id"],),
+            ).fetchall() if source[0] is not None
+        }
+        valid_source_ids.update(scope_ids)
+        valid_source_ids.update(campaign_ad_ids_for_case)
+
+        delivery_db = connect("delivery_report")
+        try:
+            delivery_ids = {
+                str(source[0]) for source in delivery_db.execute(
+                    "SELECT DISTINCT delivery_id FROM delivery_report "
+                    "WHERE delivery_date<=? AND scope_id IN "
+                    "(SELECT scope_id FROM case_scopes WHERE case_id=?) "
+                    "AND ad_id IN (SELECT ad_id FROM ads WHERE campaign_id=? "
+                    "AND ad_source='campaign')",
+                    (request["as_of"], case_id, request["campaign_id"]),
+                ).fetchall() if source[0] is not None
+            }
+        finally:
+            delivery_db.close()
+
+        valid_source_ids.update(delivery_ids)
+        related_queries = (
+            ("outcome_reports", "report_id",
+             "SELECT DISTINCT report_id FROM outcome_reports "
+             "WHERE delivery_id IN (SELECT delivery_id FROM delivery_report "
+             "WHERE delivery_date<=? AND scope_id IN "
+             "(SELECT scope_id FROM case_scopes WHERE case_id=?) "
+             "AND ad_id IN (SELECT ad_id FROM ads WHERE campaign_id=? "
+             "AND ad_source='campaign')) AND reported_on<=?",
+             (request["as_of"], case_id, request["campaign_id"], request["as_of"])),
+            ("secondary_reports", "report_id",
+             "SELECT DISTINCT report_id FROM secondary_reports "
+             "WHERE delivery_id IN (SELECT delivery_id FROM delivery_report "
+             "WHERE delivery_date<=? AND scope_id IN "
+             "(SELECT scope_id FROM case_scopes WHERE case_id=?) "
+             "AND ad_id IN (SELECT ad_id FROM ads WHERE campaign_id=? "
+             "AND ad_source='campaign')) AND reported_on<=?",
+             (request["as_of"], case_id, request["campaign_id"], request["as_of"])),
+            ("ad_limits", "limit_id",
+             "SELECT DISTINCT limit_id FROM ad_limits WHERE scope_id IN "
+             "(SELECT scope_id FROM case_scopes WHERE case_id=?) "
+             "AND ad_id IN (SELECT ad_id FROM ads WHERE campaign_id=? "
+             "AND ad_source='campaign') AND effective_on<=? AND reported_on<=?",
+             (case_id, request["campaign_id"], request["as_of"], request["as_of"])),
+            ("ab_tests", "comparison_id",
+             "SELECT DISTINCT comparison_id FROM ab_tests WHERE delivery_id IN "
+             "(SELECT delivery_id FROM delivery_report WHERE delivery_date<=? "
+             "AND scope_id IN (SELECT scope_id FROM case_scopes WHERE case_id=?) "
+             "AND ad_id IN (SELECT ad_id FROM ads WHERE campaign_id=? "
+             "AND ad_source='campaign')) AND reported_on<=?",
+             (request["as_of"], case_id, request["campaign_id"], request["as_of"])),
+            ("video_segment_metrics", "segment_report_id",
+             "SELECT DISTINCT segment_report_id FROM video_segment_metrics "
+             "WHERE delivery_id IN (SELECT delivery_id FROM delivery_report "
+             "WHERE delivery_date<=? AND scope_id IN "
+             "(SELECT scope_id FROM case_scopes WHERE case_id=?) "
+             "AND ad_id IN (SELECT ad_id FROM ads WHERE campaign_id=? "
+             "AND ad_source='campaign')) AND reported_on<=?",
+             (request["as_of"], case_id, request["campaign_id"], request["as_of"])),
         )
-        for table, column in source_queries:
-            source_db = (
-                scope_db if table == "case_scopes" else
-                ads_db if table == "ads" else connect(table)
-            )
+        for table, column, query, args in related_queries:
+            source_db = connect(table)
             try:
                 valid_source_ids.update(
-                    str(source[0]) for source in source_db.execute(
-                        "SELECT DISTINCT " + column + " FROM " + table
-                    ).fetchall()
+                    str(source[0]) for source in source_db.execute(query, args).fetchall()
                     if source[0] is not None
                 )
             finally:
-                if source_db not in (scope_db, ads_db, limit_db):
-                    source_db.close()
+                source_db.close()
         errors.extend(validate_evidence_source_ids(evidence_refs, valid_source_ids))
 
         try:
