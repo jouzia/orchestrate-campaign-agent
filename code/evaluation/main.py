@@ -101,7 +101,10 @@ try:
                     chosen.get("ad_variant_id"), chosen.get("scope", {}).get("scope_id")
                 ))
                 primary = (chosen_metric or {}).get("primary", {})
-                if (not isinstance(primary.get("value"), (int, float))\n                        or isinstance(primary["value"], bool)\n                        or not math.isfinite(primary["value"])\n                        or primary["value"] <= 0):
+                if (not isinstance(primary.get("value"), (int, float))
+                        or isinstance(primary["value"], bool)
+                        or not math.isfinite(primary["value"])
+                        or primary["value"] <= 0):
                     errors.append("full-budget booking lacks positive calculated net contribution")
                 elif "projected_qualifying_outcomes" not in primary:
                     errors.append("full-budget booking is missing its calculation audit")
@@ -246,14 +249,24 @@ finally:
 
 report = root / "code" / "evaluation" / "evaluation.md"
 with report.open("w", encoding="utf-8") as handle:
-    handle.write("# Full-run evaluation\n\n")
-    handle.write(f"- Scored requests: {len(requests)}; output rows: {len(outputs)}; exact case coverage: **{coverage}**.\n")
-    handle.write(f"- Cases passing JSON, budget, scope eligibility, campaign-ad, evidence, dated ad-cap, shared-cap, and full-budget fundability checks: **{passed}/{len(verdicts)}**.\n")
-    handle.write(f"- Supplied worked-sample allocation regression: **{sample_matches}/{len(sample_requests)}** exact matches.\n")
-    handle.write("- Automated checks are deterministic consistency checks; they do not adjudicate every natural-language rationale or creative interpretation.\n\n")
-    handle.write("## Case verdicts\n\n")
+    handle.write("# Full-run evaluation
+
+")
+    handle.write(f"- Scored requests: {len(requests)}; output rows: {len(outputs)}; exact case coverage: **{coverage}**.
+")
+    handle.write(f"- Cases passing JSON, budget, scope eligibility, campaign-ad, evidence, dated ad-cap, shared-cap, and full-budget fundability checks: **{passed}/{len(verdicts)}**.
+")
+    handle.write(f"- Supplied worked-sample allocation regression: **{sample_matches}/{len(sample_requests)}** exact matches.
+")
+    handle.write("- Automated checks are deterministic consistency checks; they do not adjudicate every natural-language rationale or creative interpretation.
+
+")
+    handle.write("## Case verdicts
+
+")
     for case_id, errors in verdicts:
-        handle.write(f"- `{case_id}`: {'PASS' if not errors else 'FAIL — ' + '; '.join(errors)}.\n")
+        handle.write(f"- `{case_id}`: {'PASS' if not errors else 'FAIL — ' + '; '.join(errors)}.
+")
 
 print(f"coverage={coverage}; passed={passed}/{len(verdicts)}; sample_agreement={sample_matches}/{len(sample_requests)}")
 if not coverage or passed != len(requests) or sample_matches != len(sample_requests):
