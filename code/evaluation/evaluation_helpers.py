@@ -146,3 +146,36 @@ def index_decision_metrics(items):
             continue
         indexed[key] = item
     return indexed, errors
+
+
+def normalize_evidence_refs(items, allocations):
+    """Validate evidence-reference records and links to funded ad/scope identities."""
+    normalized, errors, seen = [], [], set()
+    for index, item in enumerate(items):
+        prefix = "evidence_refs[" + str(index) + "]"
+        if not isinstance(item, dict):
+            errors.append(prefix + " must be a JSON object")
+            continue
+        source_id = item.get("source_id")
+        detail = item.get("detail")
+        if not isinstance(source_id, str) or not source_id.strip():
+            errors.append(prefix + " has an invalid source_id")
+            continue
+        if not isinstance(detail, str) or not detail.strip():
+            errors.append(prefix + " has an invalid detail")
+            continue
+        if source_id in seen:
+            errors.append(prefix + " duplicates a source_id")
+            continue
+        seen.add(source_id)
+        normalized.append({"source_id": source_id, "detail": detail})
+
+    referenced_ids = {item["source_id"] for item in normalized}
+    for index, allocation in enumerate(allocations):
+        ad_id = allocation["ad_variant_id"]
+        scope_id = allocation["scope"]["scope_id"]
+        if ad_id not in referenced_ids:
+            errors.append("allocation[" + str(index) + "] ad_variant_id is missing from evidence_refs")
+        if scope_id not in referenced_ids:
+            errors.append("allocation[" + str(index) + "] scope_id is missing from evidence_refs")
+    return normalized, errors

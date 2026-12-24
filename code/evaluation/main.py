@@ -12,6 +12,7 @@ from evaluation_helpers import (
     objective_order_is_valid,
     normalize_allocations,
     index_decision_metrics,
+    normalize_evidence_refs,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -68,7 +69,9 @@ try:
         errors.extend(metric_errors)
         parse_array(row, "creative_recommendations_json", errors)
         parse_array(row, "comparisons_json", errors)
-        parse_array(row, "evidence_refs_json", errors)
+        raw_evidence_refs = parse_array(row, "evidence_refs_json", errors)
+        evidence_refs, evidence_errors = normalize_evidence_refs(raw_evidence_refs, allocations)
+        errors.extend(evidence_errors)
 
         try:
             unallocated = float(row["unallocated_budget_usd"])

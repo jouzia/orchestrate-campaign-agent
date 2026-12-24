@@ -14,6 +14,7 @@ from evaluation_helpers import (
     objective_order_is_valid,
     normalize_allocations,
     index_decision_metrics,
+    normalize_evidence_refs,
 )
 
 
@@ -140,6 +141,38 @@ class EvaluationHelperTests(unittest.TestCase):
         }])
         self.assertEqual(rows, [])
         self.assertEqual(len(errors), 1)
+
+
+    def test_evidence_refs_validate_shape_and_allocation_identity_links(self):
+        allocations = [{
+            "ad_variant_id": "ad_1",
+            "scope": {"scope_id": "scope_1"},
+            "allocation_usd": 25.0,
+        }]
+        refs, errors = normalize_evidence_refs([
+            {"source_id": "ad_1", "detail": "Campaign ad."},
+            {"source_id": "scope_1", "detail": "Eligible scope."},
+            {"source_id": "report_1", "detail": "Confirmed outcome report."},
+        ], allocations)
+        self.assertEqual(len(refs), 3)
+        self.assertEqual(errors, [])
+
+    def test_evidence_refs_reject_malformed_duplicate_and_unlinked_records(self):
+        allocations = [{
+            "ad_variant_id": "ad_1",
+            "scope": {"scope_id": "scope_1"},
+            "allocation_usd": 25.0,
+        }]
+        refs, errors = normalize_evidence_refs([
+            None,
+            {"source_id": "", "detail": "Missing ID."},
+            {"source_id": "report_1", "detail": ""},
+            {"source_id": "report_1", "detail": "Duplicate."},
+        ], allocations)
+        self.assertEqual(refs, [])
+        self.assertEqual(len(errors), 5)
+        self.assertTrue(any("ad_variant_id is missing" in error for error in errors))
+        self.assertTrue(any("scope_id is missing" in error for error in errors))
 
 
 if __name__ == "__main__":
