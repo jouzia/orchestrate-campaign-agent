@@ -84,12 +84,20 @@ try:
             ("video_segment_metrics", "segment_report_id"),
         )
         for table, column in source_queries:
-            valid_source_ids.update(
-                str(source[0]) for source in scope_db.execute(
-                    "SELECT DISTINCT " + column + " FROM " + table
-                ).fetchall()
-                if source[0] is not None
+            source_db = (
+                scope_db if table == "case_scopes" else
+                ads_db if table == "ads" else connect(table)
             )
+            try:
+                valid_source_ids.update(
+                    str(source[0]) for source in source_db.execute(
+                        "SELECT DISTINCT " + column + " FROM " + table
+                    ).fetchall()
+                    if source[0] is not None
+                )
+            finally:
+                if source_db not in (scope_db, ads_db, limit_db):
+                    source_db.close()
         errors.extend(validate_evidence_source_ids(evidence_refs, valid_source_ids))
 
         try:
