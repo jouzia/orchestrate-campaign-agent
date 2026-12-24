@@ -156,7 +156,7 @@ def index_decision_metrics(items):
                 (outcomes is not None and outcomes < 0) or
                 not isinstance(primary.get("status"), str) or
                 not isinstance(secondary.get("status"), str) or
-                meets_limit not in (True, False, None)):
+                (meets_limit is not None and not isinstance(meets_limit, bool))):
             errors.append(prefix + " contains invalid metric values or statuses")
             continue
         key = (ad_id, scope_id)

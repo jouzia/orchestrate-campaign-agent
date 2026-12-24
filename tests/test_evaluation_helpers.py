@@ -185,6 +185,9 @@ class EvaluationHelperTests(unittest.TestCase):
         bad_status = metric()
         bad_status["secondary"]["meets_limit"] = "yes"
         malformed.append(bad_status)
+        boolean_like_status = metric()
+        boolean_like_status["secondary"]["meets_limit"] = 1
+        malformed.append(boolean_like_status)
         indexed, errors = index_decision_metrics(malformed)
         self.assertEqual(indexed, {})
         self.assertEqual(len(errors), len(malformed))
